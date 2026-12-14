@@ -1174,6 +1174,8 @@ body.theme-genz .sticker-tape {
 }
 
 body.theme-alpha .sticker-tape {
+  top: auto;
+  left: auto;
   bottom: -1.1rem;
   right: 0;
   transform: rotate(-4deg);
@@ -1193,6 +1195,8 @@ body.theme-genz .sticker-shelf {
 
 body.theme-alpha .sticker-shelf {
   top: -1.9rem;
+  bottom: auto;
+  left: auto;
   right: 0;
   transform: rotate(-5deg);
   background: var(--gold);
