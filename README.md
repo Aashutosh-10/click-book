@@ -1,0 +1,63 @@
+# Click Book
+
+**Free required books for students.**
+
+Live site: <https://click-book.onrender.com>
+Librarian desk: <https://click-book.onrender.com/admin.html>
+
+Click Book gives a student their required textbook at no cost. A student writes
+their name, standard and purpose. The request is saved and the librarian gets a
+mail. The librarian then adds the book to the shelf.
+
+## What the site has
+
+- **Student request form** — name, standard, purpose, and the book title (optional).
+  The form checks the fields and saves each request to the database.
+- **The shelf** — books the librarian uploaded. They appear on the site at once.
+- **Librarian desk** — creator sign-in, the list of student requests, a form to
+  upload a book (PDF or EPUB), and a Remove button for each book.
+- **Three page styles** — Classic, Gen Z and Gen Alpha, switched from the header.
+  Gen Z and Gen Alpha use their own words, emojis, stickers and page edges.
+- **Mail notice** — a new request sends a mail to the creator.
+
+## How it works
+
+| Part | Service |
+| --- | --- |
+| Pages | Static files on Render |
+| Requests, books, files | Supabase (database, storage bucket `book-files`, sign-in) |
+| Mail on each request | Supabase database trigger → Resend |
+
+The pages talk to Supabase directly with the public anon key in `config.js`.
+Row-level security keeps the student data: anyone can add a request, only the
+signed-in librarian can read requests and add books.
+
+## Files
+
+```
+index.html     Student page: hero, how it works, request form, shelf
+admin.html     Librarian desk: sign-in, requests, book upload
+styles.css     All page styles, including the three page styles
+admin.css      Styles for the desk
+script.js      Form save, shelf load, page style switch
+admin.js       Sign-in, requests, upload, remove
+config.js      Supabase URL and anon key
+server.py      Small local server for preview (static files only)
+sql/mail.sql   The mail trigger, for reference
+```
+
+## Run it on your computer
+
+```bash
+python server.py
+```
+
+Then open <http://127.0.0.1:5173>. The site keeps using the live Supabase
+project, so requests you send from your computer also arrive at the desk.
+
+## Send a request
+
+1. Open <https://click-book.onrender.com>.
+2. Fill in the name, standard and purpose.
+3. Press **Submit request**. The librarian desk shows the new row and the mail
+   goes out.
