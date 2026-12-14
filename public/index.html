@@ -11,6 +11,15 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div class="edge-decor" aria-hidden="true">
+    <span class="deco deco-genz">🔥</span>
+    <span class="deco deco-genz">💜</span>
+    <span class="deco deco-genz">✨</span>
+    <span class="deco deco-alpha">🌈</span>
+    <span class="deco deco-alpha">⭐</span>
+    <span class="deco deco-alpha">🦋</span>
+  </div>
+
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="brand" href="#top" aria-label="Click Book home">
@@ -45,22 +54,22 @@
     <section class="hero">
       <div class="wrap hero-inner">
         <div class="hero-copy">
-          <p class="eyebrow">Est. for learners</p>
+          <p class="eyebrow" data-copy="heroEyebrow">Est. for learners</p>
           <div class="chips">
             <span class="chip chip-genz">fr fr ₹0</span>
             <span class="chip chip-genz">no cap, just books</span>
             <span class="chip chip-alpha">✨ free books, yay!</span>
             <span class="chip chip-alpha">📚 tap, get book</span>
           </div>
-          <h1>Every student deserves<br /><em>their own copy.</em></h1>
-          <p class="lede">
+          <h1 data-copy="heroTitle">Every student deserves<br /><em>their own copy.</em></h1>
+          <p class="lede" data-copy="heroLede">
             Click Book gives the required textbook to students at no cost.
             Give us three simple details — your name, your standard and
             the purpose — and the book is yours to study.
           </p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="#request">Request your book</a>
-            <a class="btn btn-ghost" href="#how">Read how it works</a>
+            <a class="btn btn-primary" href="#request" data-copy="ctaPrimary">Request your book</a>
+            <a class="btn btn-ghost" href="#how" data-copy="ctaGhost">Read how it works</a>
           </div>
           <dl class="hero-stats">
             <div><dt>12,400+</dt><dd>Books placed</dd></div>
@@ -101,23 +110,23 @@
       <div class="wrap">
         <div class="section-head">
           <p class="eyebrow">The process</p>
-          <h2>Three steps. One book.</h2>
-          <p class="section-lede">No fees, no accounts, no long forms.</p>
+          <h2 data-copy="howTitle">Three steps. One book.</h2>
+          <p class="section-lede" data-copy="howLede">No fees, no accounts, no long forms.</p>
         </div>
         <ol class="steps">
           <li>
             <span class="step-num">I</span>
-            <h3>Tell us who you are</h3>
+            <h3 data-copy="step1Title">Tell us who you are</h3>
             <p>Write your name and your standard or class year.</p>
           </li>
           <li>
             <span class="step-num">II</span>
-            <h3>Name the purpose</h3>
+            <h3 data-copy="step2Title">Name the purpose</h3>
             <p>Study, exam preparation, project work or reference.</p>
           </li>
           <li>
             <span class="step-num">III</span>
-            <h3>Receive the book</h3>
+            <h3 data-copy="step3Title">Receive the book</h3>
             <p>We match your request to the shelf and hand it over, free.</p>
           </li>
         </ol>
@@ -129,8 +138,10 @@
       <div class="wrap request-grid">
         <div class="request-copy">
           <p class="eyebrow">Request form</p>
-          <h2>Ask for your book</h2>
-          <p>
+          <span class="sticker sticker-genz sticker-tape">no cap, ₹0 💸</span>
+          <span class="sticker sticker-alpha sticker-tape">all free 🎁</span>
+          <h2 data-copy="requestTitle">Ask for your book</h2>
+          <p data-copy="requestLede">
             Fill in the three details below. Our librarian desk checks your
             standard against the shelf and replies with the book title and
             the collection point.
@@ -200,8 +211,10 @@
       <div class="wrap">
         <div class="section-head">
           <p class="eyebrow">The shelf</p>
-          <h2>Books on offer</h2>
-          <p class="section-lede">A selection from the current collection.</p>
+          <h2 data-copy="shelfTitle">Books on offer</h2>
+          <p class="section-lede" data-copy="shelfLede">A selection from the current collection.</p>
+          <span class="sticker sticker-genz sticker-shelf">tap to read 👆</span>
+          <span class="sticker sticker-alpha sticker-shelf">pick me! 🙋</span>
         </div>
         <div class="shelf-grid" id="shelfGrid">
           <article class="book">
@@ -232,10 +245,10 @@
     <!-- Quote -->
     <section class="quote-band">
       <div class="wrap">
-        <blockquote>
+        <blockquote data-copy="quote">
           “A book in a student’s hands is the quietest form of help there is.”
         </blockquote>
-        <p class="quote-by">The Click Book desk</p>
+        <p class="quote-by" data-copy="quoteBy">The Click Book desk</p>
       </div>
     </section>
   </main>
@@ -244,7 +257,7 @@
     <div class="wrap footer-inner">
       <div>
         <p class="footer-brand">Click Book</p>
-        <p>A free book service for students.</p>
+        <p data-copy="footerTag">A free book service for students.</p>
       </div>
       <div class="footer-links">
         <a href="#how">How it works</a>

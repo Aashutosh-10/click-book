@@ -24,6 +24,106 @@ const db = isConfigured
 const themeButtons = document.querySelectorAll("[data-theme]");
 const THEMES = ["classic", "genz", "alpha"];
 
+/* Words for each style. data-copy on an element picks its line. */
+const COPY = {
+  heroEyebrow: {
+    classic: "Est. for learners",
+    genz: "fr fr · zero rupees",
+    alpha: "✨ free books for you!",
+  },
+  heroTitle: {
+    classic: "Every student deserves<br /><em>their own copy.</em>",
+    genz: "every student deserves<br /><em>their own copy</em> fr",
+    alpha: "Every student gets<br /><em>their own book!</em> 🎉",
+  },
+  heroLede: {
+    classic:
+      "Click Book gives the required textbook to students at no cost. Give us three simple details — your name, your standard and the purpose — and the book is yours to study.",
+    genz: "no cap — the textbook your class needs, for ₹0. drop your name, your standard and why you need it. we hook you up. 📚🔥",
+    alpha:
+      "Free books for school! 🎒 Tell us your name, your class and what the book is for. We bring the book to you. ✨",
+  },
+  ctaPrimary: {
+    classic: "Request your book",
+    genz: "get your book 🚀",
+    alpha: "Get my book 🎈",
+  },
+  ctaGhost: {
+    classic: "Read how it works",
+    genz: "how it works →",
+    alpha: "How does it work? 🤔",
+  },
+  howTitle: {
+    classic: "Three steps. One book.",
+    genz: "three steps. one book. no cap.",
+    alpha: "3 easy steps 🪄",
+  },
+  howLede: {
+    classic: "No fees, no accounts, no long forms.",
+    genz: "no fees, no signup, no long forms. dead simple.",
+    alpha: "No fees. No sign-up. No long forms! 🌈",
+  },
+  step1Title: {
+    classic: "Tell us who you are",
+    genz: "drop your name",
+    alpha: "Say your name 👋",
+  },
+  step2Title: {
+    classic: "Name the purpose",
+    genz: "say the reason",
+    alpha: "Pick the reason 💡",
+  },
+  step3Title: {
+    classic: "Receive the book",
+    genz: "get the book, ez",
+    alpha: "Get your book! 📕",
+  },
+  requestTitle: {
+    classic: "Ask for your book",
+    genz: "ask for the book 🔥",
+    alpha: "Ask for your book! 🙋",
+  },
+  requestLede: {
+    classic:
+      "Fill in the three details below. Our librarian desk checks your standard against the shelf and replies with the book title and the collection point.",
+    genz: "3 quick details, that's it. the librarian desk checks the shelf for your standard and hits you back with the book + pickup spot. 💜",
+    alpha:
+      "Fill in three little things. ✏️ Our librarian finds your book and tells you where to pick it up. 🎒",
+  },
+  shelfTitle: {
+    classic: "Books on offer",
+    genz: "books on deck 📚",
+    alpha: "Books to pick! 📚",
+  },
+  shelfLede: {
+    classic: "A selection from the current collection.",
+    genz: "fresh drops from the desk. tap one, read one.",
+    alpha: "Pick one and start reading! 🌟",
+  },
+  quote: {
+    classic: "“A book in a student’s hands is the quietest form of help there is.”",
+    genz: "“a book in your hands = free glow up, fr.”",
+    alpha: "“A book in your hands makes you super smart!” 🌟",
+  },
+  quoteBy: {
+    classic: "The Click Book desk",
+    genz: "the click book desk, no cap",
+    alpha: "The Click Book desk 💙",
+  },
+  footerTag: {
+    classic: "A free book service for students.",
+    genz: "free books, zero cap 💜",
+    alpha: "Free books, happy reading! 🌈",
+  },
+};
+
+function applyCopy(theme) {
+  document.querySelectorAll("[data-copy]").forEach((el) => {
+    const lines = COPY[el.dataset.copy];
+    if (lines && lines[theme]) el.innerHTML = lines[theme];
+  });
+}
+
 function setTheme(name) {
   const theme = THEMES.includes(name) ? name : "classic";
   document.body.classList.remove(...THEMES.map((t) => `theme-${t}`));
@@ -31,6 +131,7 @@ function setTheme(name) {
   themeButtons.forEach((btn) => {
     btn.setAttribute("aria-pressed", String(btn.dataset.theme === theme));
   });
+  applyCopy(theme);
   try {
     localStorage.setItem("clickbook-theme", theme);
   } catch (error) {

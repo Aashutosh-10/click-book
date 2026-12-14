@@ -1092,3 +1092,124 @@ body.theme-alpha .footer-brand { color: #9ad8ff; }
   .hero-stats { flex-wrap: wrap; gap: 1.4rem 2rem; }
   .footer-inner { flex-direction: column; align-items: flex-start; }
 }
+
+/* =========================================================
+   GEN Z + GEN ALPHA EXTRAS — page ends, edge stickers, emoji
+   ========================================================= */
+.edge-decor { display: none; }
+
+body.theme-genz .edge-decor,
+body.theme-alpha .edge-decor { display: block; }
+
+body.theme-genz .deco,
+body.theme-alpha .deco {
+  position: fixed;
+  z-index: 55;
+  font-size: 1.9rem;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+body.theme-genz .deco { filter: drop-shadow(2px 2px 0 #141414); }
+body.theme-genz .deco-alpha { display: none; }
+body.theme-alpha .deco-genz { display: none; }
+
+body.theme-genz .deco-genz:nth-child(1) { top: 108px; right: 12px; transform: rotate(14deg); }
+body.theme-genz .deco-genz:nth-child(2) { bottom: 26px; left: 14px; transform: rotate(-12deg); }
+body.theme-genz .deco-genz:nth-child(3) { top: 54%; left: 10px; transform: rotate(8deg); font-size: 1.4rem; }
+
+body.theme-alpha .deco-alpha:nth-child(4) { top: 124px; left: 14px; transform: rotate(-10deg); }
+body.theme-alpha .deco-alpha:nth-child(5) { bottom: 40px; right: 16px; transform: rotate(12deg); }
+body.theme-alpha .deco-alpha:nth-child(6) { top: 58%; right: 14px; transform: rotate(-8deg); font-size: 1.4rem; }
+
+/* Decorative ends of the page */
+body.theme-genz::before {
+  content: "";
+  position: fixed;
+  inset: 6px;
+  border: 3px dashed rgba(20, 20, 20, 0.32);
+  border-radius: 26px;
+  pointer-events: none;
+  z-index: 54;
+}
+
+body.theme-alpha::before {
+  content: "";
+  position: fixed;
+  inset: 8px;
+  border: 4px dotted rgba(10, 123, 255, 0.26);
+  border-radius: 38px;
+  pointer-events: none;
+  z-index: 54;
+}
+
+/* Little marks under section headings */
+body.theme-genz .section-head::after {
+  content: "⚡ ⚡ ⚡";
+  display: block;
+  margin-top: 0.9rem;
+  font-size: 0.85rem;
+  letter-spacing: 0.3em;
+  color: var(--green);
+}
+
+body.theme-alpha .section-head::after {
+  content: "🌼 ✨ 🌼";
+  display: block;
+  margin-top: 0.9rem;
+  font-size: 1rem;
+  letter-spacing: 0.2em;
+}
+
+/* Stickers on the form and the shelf */
+body.theme-genz .request-copy,
+body.theme-alpha .request-copy { position: relative; }
+
+body.theme-genz .sticker-tape {
+  top: -1.7rem;
+  right: 0;
+  transform: rotate(6deg);
+  background: #ff9fe0;
+}
+
+body.theme-alpha .sticker-tape {
+  bottom: -1.1rem;
+  right: 0;
+  transform: rotate(-4deg);
+  background: #c8f0d8;
+  box-shadow: 0 5px 0 rgba(23, 32, 58, 0.18);
+}
+
+body.theme-genz .section-head,
+body.theme-alpha .section-head { position: relative; }
+
+body.theme-genz .sticker-shelf {
+  top: -2.1rem;
+  right: -0.6rem;
+  transform: rotate(7deg);
+  background: #9ae6ff;
+}
+
+body.theme-alpha .sticker-shelf {
+  top: -1.9rem;
+  right: 0;
+  transform: rotate(-5deg);
+  background: var(--gold);
+  box-shadow: 0 5px 0 rgba(23, 32, 58, 0.18);
+}
+
+/* Footer end marks */
+body.theme-genz .site-footer { border-top: 3px dashed var(--gold); }
+body.theme-alpha .site-footer { border-top: 4px dotted var(--gold); }
+
+/* A little cheer when the request is sent */
+body.theme-genz .form-success h3::after { content: " 🎉"; }
+body.theme-alpha .form-success h3::after { content: " 🌟"; }
+
+@media (max-width: 760px) {
+  body.theme-genz .deco,
+  body.theme-alpha .deco { display: none; }
+  body.theme-genz::before,
+  body.theme-alpha::before { border-radius: 18px; }
+}
