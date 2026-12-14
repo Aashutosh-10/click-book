@@ -1,0 +1,249 @@
+const config = window.CLICK_BOOK_CONFIG || {};
+const setupAlert = document.getElementById("setupAlert");
+const loginPanel = document.getElementById("loginPanel");
+const deskPanel = document.getElementById("deskPanel");
+const loginForm = document.getElementById("loginForm");
+const loginError = document.getElementById("loginError");
+const logoutBtn = document.getElementById("logoutBtn");
+const requestsList = document.getElementById("requestsList");
+const bookAdminList = document.getElementById("bookAdminList");
+const bookForm = document.getElementById("bookForm");
+const bookError = document.getElementById("bookError");
+const bookSubmit = document.getElementById("bookSubmit");
+const deskEmail = document.getElementById("deskEmail");
+
+const isConfigured = Boolean(
+  config.supabaseUrl &&
+  config.supabaseAnonKey &&
+  window.supabase &&
+  typeof window.supabase.createClient === "function"
+);
+
+if (!isConfigured) {
+  setupAlert.hidden = false;
+  loginForm.querySelectorAll("input, button").forEach((el) => {
+    el.disabled = true;
+  });
+}
+
+const db = isConfigured
+  ? window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey)
+  : null;
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function formatDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString(undefined, {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/* ---------- Desk data ---------- */
+async function loadRequests() {
+  const { data, error } = await db
+    .from("requests")
+    .select("id, name, standard, purpose, book_title, status, created_at")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error) {
+    requestsList.innerHTML = `<p class="admin-empty">Could not load requests: ${escapeHtml(error.message)}</p>`;
+    return;
+  }
+
+  if (!data.length) {
+    requestsList.innerHTML = '<p class="admin-empty">No requests yet.</p>';
+    return;
+  }
+
+  requestsList.innerHTML = `
+    <div class="table-wrap">
+      <table class="request-table">
+        <thead>
+          <tr>
+            <th>Date</th><th>Student</th><th>Standard</th>
+            <th>Purpose</th><th>Book asked</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${data
+            .map(
+              (row) => `<tr>
+                <td>${formatDate(row.created_at)}</td>
+                <td>${escapeHtml(row.name)}</td>
+                <td>${escapeHtml(row.standard)}</td>
+                <td>${escapeHtml(row.purpose)}</td>
+                <td>${row.book_title ? escapeHtml(row.book_title) : "—"}</td>
+                <td><span class="status">${escapeHtml(row.status)}</span></td>
+              </tr>`
+            )
+            .join("")}
+        </tbody>
+      </table>
+    </div>
+    <p class="admin-count">${data.length} request${data.length === 1 ? "" : "s"}</p>`;
+}
+
+async function loadBooks() {
+  const { data, error } = await db
+    .from("books")
+    .select("id, title, standard, note, cover_color, file_url")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    bookAdminList.innerHTML = `<p class="admin-empty">Could not load books: ${escapeHtml(error.message)}</p>`;
+    return;
+  }
+
+  if (!data.length) {
+    bookAdminList.innerHTML = '<p class="admin-empty">No books added yet.</p>';
+    return;
+  }
+
+  bookAdminList.innerHTML = data
+    .map(
+      (book) => `<div class="book-admin-row" data-id="${book.id}">
+        <span class="swatch ${escapeHtml(book.cover_color || "cover-1")}"></span>
+        <div class="book-admin-text">
+          <strong>${escapeHtml(book.title)}</strong>
+          <span>${escapeHtml(book.standard)}${book.note ? " · " + escapeHtml(book.note) : ""}</span>
+        </div>
+        ${book.file_url ? `<a href="${book.file_url}" target="_blank" rel="noopener">File</a>` : ""}
+        <button type="button" class="link-button" data-delete="${book.id}">Remove</button>
+      </div>`
+    )
+    .join("");
+}
+
+async function openDesk(session) {
+  loginPanel.hidden = true;
+  deskPanel.hidden = false;
+  logoutBtn.hidden = false;
+  deskEmail.textContent = session.user.email;
+  await Promise.all([loadRequests(), loadBooks()]);
+}
+
+function closeDesk() {
+  loginPanel.hidden = false;
+  deskPanel.hidden = true;
+  logoutBtn.hidden = true;
+  loginError.textContent = "";
+}
+
+if (db) {
+  db.auth.getSession().then(({ data }) => {
+    if (data.session) openDesk(data.session);
+  });
+
+  db.auth.onAuthStateChange((event, session) => {
+    if (session) openDesk(session);
+    else closeDesk();
+  });
+}
+
+/* ---------- Sign in ---------- */
+loginForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  loginError.textContent = "";
+  const button = loginForm.querySelector("button");
+  button.disabled = true;
+
+  const { error } = await db.auth.signInWithPassword({
+    email: document.getElementById("email").value.trim(),
+    password: document.getElementById("password").value,
+  });
+
+  button.disabled = false;
+  if (error) loginError.textContent = error.message;
+});
+
+logoutBtn.addEventListener("click", async () => {
+  await db.auth.signOut();
+  loginForm.reset();
+});
+
+/* ---------- Add a book ---------- */
+bookForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  bookError.textContent = "";
+
+  const title = document.getElementById("bookTitle").value.trim();
+  const standard = document.getElementById("bookStandard").value;
+  const note = document.getElementById("bookNote").value.trim();
+  const cover = document.getElementById("bookCover").value;
+  const file = document.getElementById("bookFile").files[0];
+
+  if (!title || !standard) {
+    bookError.textContent = "Please add a title and a standard.";
+    return;
+  }
+
+  bookSubmit.disabled = true;
+  bookSubmit.textContent = "Saving…";
+
+  let fileUrl = null;
+
+  if (file) {
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+    const path = `${Date.now()}-${safeName}`;
+    const { error: uploadError } = await db.storage
+      .from("book-files")
+      .upload(path, file, { cacheControl: "3600", upsert: false });
+
+    if (uploadError) {
+      bookError.textContent = `Upload failed: ${uploadError.message}`;
+      bookSubmit.disabled = false;
+      bookSubmit.textContent = "Add to shelf";
+      return;
+    }
+
+    const { data: publicUrl } = db.storage.from("book-files").getPublicUrl(path);
+    fileUrl = publicUrl.publicUrl;
+  }
+
+  const { error } = await db.from("books").insert({
+    title,
+    standard,
+    note: note || null,
+    cover_color: cover,
+    file_url: fileUrl,
+  });
+
+  bookSubmit.disabled = false;
+  bookSubmit.textContent = "Add to shelf";
+
+  if (error) {
+    bookError.textContent = `Could not save the book: ${error.message}`;
+    return;
+  }
+
+  bookForm.reset();
+  await loadBooks();
+});
+
+bookAdminList.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-delete]");
+  if (!button) return;
+
+  button.disabled = true;
+  const { error } = await db.from("books").delete().eq("id", button.dataset.delete);
+
+  if (error) {
+    button.disabled = false;
+    bookError.textContent = `Could not remove the book: ${error.message}`;
+    return;
+  }
+  await loadBooks();
+});
