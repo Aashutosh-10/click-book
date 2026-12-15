@@ -29,6 +29,8 @@ create table if not exists public.links (
   tag text,
   description text,
   category text not null default 'study' check (category in ('study', 'game')),
+  -- Standard the link is for. Null means every standard.
+  standard text,
   created_at timestamptz not null default now()
 );
 

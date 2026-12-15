@@ -27,15 +27,18 @@ mail. The librarian then adds the book to the shelf.
   links and book files. It skips rows that are already there: a request is a
   match when it has the same id or the same name, standard, purpose, book title
   and time; a book is a match when it has the same id or the same title and
-  standard; a link is a match when it has the same id or the same web address.
+  standard; a link is a match when it has the same id, or the same web address
+  and the same standard.
   Restore never deletes anything. Old restored requests keep their old time,
   and the mail trigger ignores rows older than 2 minutes, so restore does not
   send old mails again.
-- **Learn and play** — free links for study and coding (Java, coding courses,
-  school lessons, open textbooks) and games that train the brain (coding
-  puzzles, AI drawing, 3D design, creative mixing). The librarian can add new
-  links and games, and remove old ones, from the desk. They appear on the site
-  at once.
+- **Learn and play** — free links for study and games that train the brain.
+  The student picks a standard (Standard 6 to 12, or College Year 1 to 3) from
+  a picker and sees the links for that standard, plus the links for all
+  standards. Each standard has study links for its subjects (maths, science,
+  English, social science, computer, exam prep) and two games. The librarian can
+  add a link or game for one standard or for all standards, and remove old ones,
+  from the desk. They appear on the site at once.
 - **Three page styles** — Classic, Gen Z and Gen Alpha, switched from the header.
   Gen Z and Gen Alpha use their own words, emojis, stickers and page edges.
 - **Mail notice** — a new request sends a mail to the creator.

@@ -111,9 +111,9 @@ const COPY = {
     alpha: "Fun links for your brain! 🧠✨",
   },
   learnLede: {
-    classic: "Free links for study, coding and a curious mind.",
-    genz: "links that actually slap. level up your brain between books, no cap.",
-    alpha: "Tap a card to learn something new or play a smart game! 🎈",
+    classic: "Free links for study, coding and a curious mind. Pick your standard to see links for your class.",
+    genz: "links that actually slap. pick your standard and level up your brain between books, no cap.",
+    alpha: "Tap a card to learn something new or play a smart game! Pick your class first. 🎈",
   },
   studyHeading: {
     classic: "Study and code — Java and more",
@@ -252,14 +252,20 @@ loadBooks();
 /* ---------- Learn and play links ---------- */
 const studyGrid = document.getElementById("studyGrid");
 const gameGrid = document.getElementById("gameGrid");
+const learnStandard = document.getElementById("learnStandard");
+let allLinks = [];
 
-function renderLinks(links) {
+function renderLinks(links, standard) {
   const grids = { study: studyGrid, game: gameGrid };
   const groups = { study: [], game: [] };
 
   links.forEach((link) => {
     const href = safeUrl(link.url);
-    if (href && groups[link.category]) groups[link.category].push({ ...link, href });
+    if (!href || !groups[link.category]) return;
+    /* Links with no standard are for every standard. */
+    const linkStandard = link.standard || "";
+    if (linkStandard && linkStandard !== standard) return;
+    groups[link.category].push({ ...link, href });
   });
 
   Object.entries(grids).forEach(([category, grid]) => {
@@ -299,12 +305,19 @@ async function loadLinks() {
 
   const { data, error } = await db
     .from("links")
-    .select("id, title, url, tag, description, category")
+    .select("id, title, url, tag, description, category, standard")
     .order("created_at", { ascending: true });
 
   /* If the table is not ready, the cards written in the page stay. */
   if (error || !data) return;
-  renderLinks(data);
+  allLinks = data;
+  renderLinks(allLinks, learnStandard ? learnStandard.value : "");
+}
+
+if (learnStandard) {
+  learnStandard.addEventListener("change", () => {
+    renderLinks(allLinks, learnStandard.value);
+  });
 }
 
 loadLinks();

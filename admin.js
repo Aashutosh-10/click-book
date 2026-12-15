@@ -16,6 +16,7 @@ const backupStatus = document.getElementById("backupStatus");
 const restoreBtn = document.getElementById("restoreBtn");
 const restoreFile = document.getElementById("restoreFile");
 const linkAdminList = document.getElementById("linkAdminList");
+const linkStandard = document.getElementById("linkStandard");
 const linkForm = document.getElementById("linkForm");
 const linkError = document.getElementById("linkError");
 const linkSubmit = document.getElementById("linkSubmit");
@@ -165,7 +166,7 @@ async function loadBooks() {
 async function loadLinks() {
   const { data, error } = await db
     .from("links")
-    .select("id, title, url, tag, description, category")
+    .select("id, title, url, tag, description, category, standard")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -185,7 +186,7 @@ async function loadLinks() {
         <span class="link-type">${link.category === "game" ? "Game" : "Study"}</span>
         <div class="book-admin-text">
           <strong>${escapeHtml(link.title)}</strong>
-          <span>${escapeHtml(link.url)}${link.tag ? " · " + escapeHtml(link.tag) : ""}</span>
+          <span>${escapeHtml(link.url)}${link.tag ? " · " + escapeHtml(link.tag) : ""}${link.standard ? " · " + escapeHtml(link.standard) : ""}</span>
         </div>
         <a href="${href}" target="_blank" rel="noopener noreferrer">Open</a>
         <button type="button" class="link-button" data-delete-link="${escapeHtml(link.id)}">Delete</button>
@@ -412,7 +413,9 @@ function bookKey(row) {
 }
 
 function linkKey(row) {
-  return String(row.url ?? "").trim().toLowerCase();
+  const url = String(row.url ?? "").trim().toLowerCase();
+  const standard = String(row.standard ?? "").trim().toLowerCase();
+  return `${url}|${standard}`;
 }
 
 async function uploadRestoredFile(blob, originalName, index) {
@@ -552,7 +555,7 @@ async function restoreBackup(file) {
 
     /* Links: add missing rows. */
     backupStatus.textContent = "Checking links…";
-    const existingLinks = await db.from("links").select("id, url");
+    const existingLinks = await db.from("links").select("id, url, standard");
     if (existingLinks.error) {
       throw new Error(`could not read links (${existingLinks.error.message})`);
     }
@@ -576,6 +579,7 @@ async function restoreBackup(file) {
         tag: link.tag ?? null,
         description: link.description ?? null,
         category: link.category === "game" ? "game" : "study",
+        standard: link.standard ?? null,
       };
       if (link.id) payload.id = link.id;
       if (link.created_at) payload.created_at = link.created_at;
@@ -647,6 +651,7 @@ linkForm.addEventListener("submit", async (event) => {
   const tag = document.getElementById("linkTag").value.trim();
   const description = document.getElementById("linkDescription").value.trim();
   const category = document.getElementById("linkCategory").value;
+  const standard = linkStandard ? linkStandard.value : "";
 
   if (!title || !url) {
     linkError.textContent = "Please add a name and a link.";
@@ -675,6 +680,7 @@ linkForm.addEventListener("submit", async (event) => {
     tag: tag || null,
     description: description || null,
     category,
+    standard: standard || null,
   });
 
   linkSubmit.disabled = false;
