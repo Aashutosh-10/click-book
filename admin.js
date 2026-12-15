@@ -240,6 +240,37 @@ logoutBtn.addEventListener("click", async () => {
 });
 
 /* ---------- Backup ---------- */
+function safeFileBase(name) {
+  const cleaned = String(name || "book")
+    .replace(/[\\/:*?"<>|]+/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^\.+/, "")
+    .slice(0, 80);
+  return cleaned || "book";
+}
+
+function bookFileExtension(url) {
+  try {
+    const path = new URL(url).pathname;
+    const match = path.match(/\.(pdf|epub)$/i);
+    return match ? `.${match[1].toLowerCase()}` : "";
+  } catch (error) {
+    return "";
+  }
+}
+
+function saveBlob(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 backupBtn.addEventListener("click", async () => {
   backupBtn.disabled = true;
   backupBtn.textContent = "Preparing…";
@@ -261,32 +292,90 @@ backupBtn.addEventListener("click", async () => {
       requests: requests.data,
       books: books.data,
       links: links.data,
+      files: [],
     };
 
-    const blob = new Blob([JSON.stringify(backup, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
     const day = new Date().toISOString().slice(0, 10);
-    const fileName = `click-book-backup-${day}.json`;
+    const withFile = books.data.filter((book) => book.file_url);
 
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    if (typeof window.JSZip !== "function") {
+      // The ZIP library did not load. Still save the data file.
+      const fileName = `click-book-backup-${day}.json`;
+      saveBlob(
+        new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }),
+        fileName
+      );
+      backupStatus.textContent =
+        `Saved ${fileName}: ${requests.data.length} requests, ${books.data.length} books, ` +
+        `${links.data.length} links. The ZIP library did not load, so book files are not inside.`;
+      backupBtn.disabled = false;
+      backupBtn.textContent = "Download full backup (.zip)";
+      return;
+    }
 
+    const zip = new window.JSZip();
+    const usedNames = new Set();
+    const missing = [];
+
+    for (let i = 0; i < withFile.length; i += 1) {
+      const book = withFile[i];
+      backupStatus.textContent = `Downloading book ${i + 1} of ${withFile.length}: ${book.title}…`;
+
+      try {
+        const response = await fetch(book.file_url);
+        if (!response.ok) throw new Error(`server said ${response.status}`);
+        const blob = await response.blob();
+
+        const ext = bookFileExtension(book.file_url);
+        let base = safeFileBase(book.title) + ext;
+        let zipPath = `book-files/${base}`;
+        let n = 2;
+        while (usedNames.has(zipPath.toLowerCase())) {
+          zipPath = `book-files/${safeFileBase(book.title)} (${n})${ext}`;
+          n += 1;
+        }
+        usedNames.add(zipPath.toLowerCase());
+
+        zip.file(zipPath, blob, { binary: true });
+        backup.files.push({
+          book_id: book.id,
+          title: book.title,
+          zip_path: zipPath,
+          source_url: book.file_url,
+          size_bytes: blob.size,
+        });
+      } catch (error) {
+        missing.push(`${book.title} (${error.message})`);
+      }
+    }
+
+    zip.file("backup.json", JSON.stringify(backup, null, 2));
+
+    backupStatus.textContent = "Packing ZIP file…";
+    const zipBlob = await zip.generateAsync(
+      { type: "blob", compression: "STORE" },
+      (meta) => {
+        backupStatus.textContent = `Packing ZIP file… ${Math.round(meta.percent)}%`;
+      }
+    );
+
+    const fileName = `click-book-backup-${day}.zip`;
+    saveBlob(zipBlob, fileName);
+
+    const parts = [];
+    if (missing.length) {
+      parts.push(`${missing.length} book file${missing.length === 1 ? "" : "s"} could not be downloaded: ${missing.join(", ")}.`);
+    }
     backupStatus.textContent =
-      `Saved ${fileName}: ${requests.data.length} requests, ${books.data.length} books, ` +
-      `${links.data.length} links. Book files are not inside; only their web links are.`;
+      `Saved ${fileName}: ${requests.data.length} requests, ${books.data.length} books ` +
+      `(${backup.files.length} file${backup.files.length === 1 ? "" : "s"} inside), ` +
+      `${links.data.length} links.` + (parts.length ? ` ${parts.join(" ")}` : "");
   } catch (error) {
     backupStatus.textContent = `Could not make the backup: ${error.message}`;
   }
 
   backupBtn.disabled = false;
-  backupBtn.textContent = "Download backup file";
+  backupBtn.textContent = "Download full backup (.zip)";
 });
 
 /* ---------- Add a link or game ---------- */

@@ -68,8 +68,8 @@
       <p class="admin-lede" id="deskEmail"></p>
 
       <div class="admin-backup">
-        <button class="btn btn-ghost" id="backupBtn" type="button">Download backup file</button>
-        <p class="admin-count" id="backupStatus" role="status">One file with all requests, books and links.</p>
+        <button class="btn btn-ghost" id="backupBtn" type="button">Download full backup (.zip)</button>
+        <p class="admin-count" id="backupStatus" role="status">One ZIP file with requests, books, links and book files.</p>
       </div>
 
       <div class="requests" id="requestsList">
@@ -165,6 +165,7 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="config.js"></script>
   <script src="admin.js"></script>
 </body>
