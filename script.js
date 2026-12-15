@@ -100,6 +100,31 @@ const COPY = {
     genz: "fresh drops from the desk. tap one, read one.",
     alpha: "Pick one and start reading! 🌟",
   },
+  learnEyebrow: {
+    classic: "Beyond the shelf",
+    genz: "side quests · free",
+    alpha: "✨ learn and play",
+  },
+  learnTitle: {
+    classic: "Learn and play",
+    genz: "free stuff to learn + play 🧠",
+    alpha: "Fun links for your brain! 🧠✨",
+  },
+  learnLede: {
+    classic: "Free links for study, coding and a curious mind.",
+    genz: "links that actually slap. level up your brain between books, no cap.",
+    alpha: "Tap a card to learn something new or play a smart game! 🎈",
+  },
+  studyHeading: {
+    classic: "Study and code — Java and more",
+    genz: "📚 get good: code + study",
+    alpha: "📚 Learn cool things!",
+  },
+  gamesHeading: {
+    classic: "Games for a fresh mind",
+    genz: "🎮 brain break: games",
+    alpha: "🎮 Play brain games!",
+  },
   quote: {
     classic: "“A book in a student’s hands is the quietest form of help there is.”",
     genz: "“a book in your hands = free glow up, fr.”",

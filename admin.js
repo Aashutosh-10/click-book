@@ -74,7 +74,7 @@ async function loadRequests() {
         <thead>
           <tr>
             <th>Date</th><th>Student</th><th>Standard</th>
-            <th>Purpose</th><th>Book asked</th><th>Status</th>
+            <th>Purpose</th><th>Book asked</th><th>Status</th><th>Action</th>
           </tr>
         </thead>
         <tbody>
@@ -87,6 +87,7 @@ async function loadRequests() {
                 <td>${escapeHtml(row.purpose)}</td>
                 <td>${row.book_title ? escapeHtml(row.book_title) : "—"}</td>
                 <td><span class="status">${escapeHtml(row.status)}</span></td>
+                <td><button type="button" class="link-button" data-delete-request="${escapeHtml(row.id)}">Delete</button></td>
               </tr>`
             )
             .join("")}
@@ -95,6 +96,32 @@ async function loadRequests() {
     </div>
     <p class="admin-count">${data.length} request${data.length === 1 ? "" : "s"}</p>`;
 }
+
+requestsList.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-delete-request]");
+  if (!button) return;
+
+  const ok = window.confirm(
+    "Delete this request? This cannot be undone."
+  );
+  if (!ok) return;
+
+  button.disabled = true;
+  const { error } = await db
+    .from("requests")
+    .delete()
+    .eq("id", button.dataset.deleteRequest);
+
+  if (error) {
+    button.disabled = false;
+    requestsList.insertAdjacentHTML(
+      "beforeend",
+      `<p class="admin-empty">Could not delete the request: ${escapeHtml(error.message)}</p>`
+    );
+    return;
+  }
+  await loadRequests();
+});
 
 async function loadBooks() {
   const { data, error } = await db

@@ -14,8 +14,12 @@ mail. The librarian then adds the book to the shelf.
 - **Student request form** — name, standard, purpose, and the book title (optional).
   The form checks the fields and saves each request to the database.
 - **The shelf** — books the librarian uploaded. They appear on the site at once.
-- **Librarian desk** — creator sign-in, the list of student requests, a form to
-  upload a book (PDF or EPUB), and a Remove button for each book.
+- **Librarian desk** — creator sign-in, the list of student requests, a Delete
+  button for old or finished requests, a form to upload a book (PDF or EPUB),
+  and a Remove button for each book.
+- **Learn and play** — free links for study and coding (Java, coding courses,
+  school lessons, open textbooks) and games that train the brain (coding
+  puzzles, AI drawing, 3D design, creative mixing).
 - **Three page styles** — Classic, Gen Z and Gen Alpha, switched from the header.
   Gen Z and Gen Alpha use their own words, emojis, stickers and page edges.
 - **Mail notice** — a new request sends a mail to the creator.
@@ -40,7 +44,7 @@ admin.html     Librarian desk: sign-in, requests, book upload
 styles.css     All page styles, including the three page styles
 admin.css      Styles for the desk
 script.js      Form save, shelf load, page style switch
-admin.js       Sign-in, requests, upload, remove
+admin.js       Sign-in, requests, delete request, upload, remove
 config.js      Supabase URL and anon key
 server.py      Small local server for preview (static files only)
 sql/mail.sql   The mail trigger, for reference

@@ -44,6 +44,13 @@ create policy "requests_update_librarian"
   to authenticated
   using (true);
 
+-- The librarian can delete old or finished requests.
+drop policy if exists "requests_delete_librarian" on public.requests;
+create policy "requests_delete_librarian"
+  on public.requests for delete
+  to authenticated
+  using (true);
+
 -- Everyone can see the shelf.
 drop policy if exists "books_read_all" on public.books;
 create policy "books_read_all"
