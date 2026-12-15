@@ -11,6 +11,8 @@ const bookForm = document.getElementById("bookForm");
 const bookError = document.getElementById("bookError");
 const bookSubmit = document.getElementById("bookSubmit");
 const deskEmail = document.getElementById("deskEmail");
+const backupBtn = document.getElementById("backupBtn");
+const backupStatus = document.getElementById("backupStatus");
 const linkAdminList = document.getElementById("linkAdminList");
 const linkForm = document.getElementById("linkForm");
 const linkError = document.getElementById("linkError");
@@ -235,6 +237,56 @@ loginForm.addEventListener("submit", async (event) => {
 logoutBtn.addEventListener("click", async () => {
   await db.auth.signOut();
   loginForm.reset();
+});
+
+/* ---------- Backup ---------- */
+backupBtn.addEventListener("click", async () => {
+  backupBtn.disabled = true;
+  backupBtn.textContent = "Preparing…";
+  backupStatus.textContent = "";
+
+  try {
+    const [requests, books, links] = await Promise.all([
+      db.from("requests").select("*").order("created_at", { ascending: true }),
+      db.from("books").select("*").order("created_at", { ascending: true }),
+      db.from("links").select("*").order("created_at", { ascending: true }),
+    ]);
+
+    const failed = [requests, books, links].find((result) => result.error);
+    if (failed) throw new Error(failed.error.message);
+
+    const backup = {
+      app: "Click Book",
+      exported_at: new Date().toISOString(),
+      requests: requests.data,
+      books: books.data,
+      links: links.data,
+    };
+
+    const blob = new Blob([JSON.stringify(backup, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const day = new Date().toISOString().slice(0, 10);
+    const fileName = `click-book-backup-${day}.json`;
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+
+    backupStatus.textContent =
+      `Saved ${fileName}: ${requests.data.length} requests, ${books.data.length} books, ` +
+      `${links.data.length} links. Book files are not inside; only their web links are.`;
+  } catch (error) {
+    backupStatus.textContent = `Could not make the backup: ${error.message}`;
+  }
+
+  backupBtn.disabled = false;
+  backupBtn.textContent = "Download backup file";
 });
 
 /* ---------- Add a link or game ---------- */

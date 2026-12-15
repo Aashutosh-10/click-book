@@ -44,10 +44,22 @@
   margin: 0 0 1.8rem;
 }
 
+.admin-backup + .admin-lede { margin-top: 0; }
+
 .login-panel { max-width: 440px; }
 .login-panel .form { margin-top: 1.6rem; }
 
 .admin-rule { border: 0; border-top: 1px solid var(--line); margin: 2.6rem 0; }
+
+.admin-backup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.9rem 1.2rem;
+  margin: -0.6rem 0 1.8rem;
+}
+
+.admin-backup .admin-count { margin: 0; text-transform: none; letter-spacing: 0.02em; }
 
 .admin-subhead { margin-top: 2.4rem; }
 

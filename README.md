@@ -16,7 +16,10 @@ mail. The librarian then adds the book to the shelf.
 - **The shelf** — books the librarian uploaded. They appear on the site at once.
 - **Librarian desk** — creator sign-in, the list of student requests, a Delete
   button for old or finished requests, a form to upload a book (PDF or EPUB),
-  a Remove button for each book, and a form to add or delete links and games.
+  a Remove button for each book, a form to add or delete links and games, and
+  a **Download backup file** button. The backup is one `.json` file with all
+  requests, books and links. You can keep it in Google Drive. It holds the web
+  links of book files, not the PDF or EPUB files themselves.
 - **Learn and play** — free links for study and coding (Java, coding courses,
   school lessons, open textbooks) and games that train the brain (coding
   puzzles, AI drawing, 3D design, creative mixing). The librarian can add new
