@@ -13,6 +13,8 @@ const bookSubmit = document.getElementById("bookSubmit");
 const deskEmail = document.getElementById("deskEmail");
 const backupBtn = document.getElementById("backupBtn");
 const backupStatus = document.getElementById("backupStatus");
+const restoreBtn = document.getElementById("restoreBtn");
+const restoreFile = document.getElementById("restoreFile");
 const linkAdminList = document.getElementById("linkAdminList");
 const linkForm = document.getElementById("linkForm");
 const linkError = document.getElementById("linkError");
@@ -376,6 +378,263 @@ backupBtn.addEventListener("click", async () => {
 
   backupBtn.disabled = false;
   backupBtn.textContent = "Download full backup (.zip)";
+});
+
+/* ---------- Restore ---------- */
+function normalizeTime(value) {
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? String(value ?? "") : String(time);
+}
+
+function requestFingerprint(row) {
+  return [
+    row.name ?? "",
+    row.standard ?? "",
+    row.purpose ?? "",
+    row.book_title ?? "",
+    normalizeTime(row.created_at),
+  ].join("|");
+}
+
+function pickNewRequests(backupRows, existingRows) {
+  const ids = new Set(existingRows.map((row) => row.id).filter(Boolean));
+  const keys = new Set(existingRows.map(requestFingerprint));
+  return backupRows.filter((row) => {
+    if (!row || typeof row !== "object") return false;
+    if (row.id && ids.has(row.id)) return false;
+    if (keys.has(requestFingerprint(row))) return false;
+    return true;
+  });
+}
+
+function bookKey(row) {
+  return `${String(row.title ?? "").trim().toLowerCase()}|${String(row.standard ?? "").trim().toLowerCase()}`;
+}
+
+function linkKey(row) {
+  return String(row.url ?? "").trim().toLowerCase();
+}
+
+async function uploadRestoredFile(blob, originalName, index) {
+  const safeName = String(originalName || "book.pdf").replace(/[^a-zA-Z0-9._-]/g, "-");
+  const path = `${Date.now()}-${index}-${safeName}`;
+  const { error } = await db.storage
+    .from("book-files")
+    .upload(path, blob, { cacheControl: "3600", upsert: false });
+  if (error) throw new Error(error.message);
+  const { data } = db.storage.from("book-files").getPublicUrl(path);
+  return data.publicUrl;
+}
+
+async function restoreBackup(file) {
+  backupBtn.disabled = true;
+  restoreBtn.disabled = true;
+  restoreBtn.textContent = "Restoring…";
+  backupStatus.textContent = "Reading backup file…";
+
+  try {
+    let backup;
+    let zip = null;
+
+    if (/\.json$/i.test(file.name || "")) {
+      backup = JSON.parse(await file.text());
+    } else {
+      if (typeof window.JSZip !== "function") {
+        throw new Error("The ZIP tool did not load. Check your internet connection and try again.");
+      }
+      zip = await window.JSZip.loadAsync(file);
+      const entry = zip.file("backup.json");
+      if (!entry) {
+        throw new Error("This ZIP is not a Click Book backup. backup.json is missing.");
+      }
+      backup = JSON.parse(await entry.async("string"));
+    }
+
+    if (!backup || backup.app !== "Click Book") {
+      throw new Error("This file is not a Click Book backup.");
+    }
+
+    const backupRequests = Array.isArray(backup.requests) ? backup.requests : [];
+    const backupBooks = Array.isArray(backup.books) ? backup.books : [];
+    const backupLinks = Array.isArray(backup.links) ? backup.links : [];
+    const backupFiles = Array.isArray(backup.files) ? backup.files : [];
+    const fileByBook = new Map(backupFiles.map((item) => [item.book_id, item]));
+    const errors = [];
+
+    /* Requests: add only rows that are not there yet. */
+    backupStatus.textContent = "Checking requests…";
+    const existingRequests = await db
+      .from("requests")
+      .select("id, name, standard, purpose, book_title, created_at");
+    if (existingRequests.error) {
+      throw new Error(`could not read requests (${existingRequests.error.message})`);
+    }
+
+    const newRequests = pickNewRequests(backupRequests, existingRequests.data);
+    const skippedRequests = backupRequests.length - newRequests.length;
+    let restoredRequests = 0;
+
+    for (const row of newRequests) {
+      const payload = {
+        name: row.name,
+        standard: row.standard,
+        purpose: row.purpose,
+        book_title: row.book_title ?? null,
+        status: row.status || "new",
+      };
+      if (row.id) payload.id = row.id;
+      if (row.created_at) payload.created_at = row.created_at;
+
+      const { error } = await db.from("requests").insert(payload);
+      if (error) errors.push(`request from ${row.name || "unknown"}: ${error.message}`);
+      else restoredRequests += 1;
+    }
+
+    /* Books: add missing rows and upload their files from the ZIP. */
+    backupStatus.textContent = "Checking books…";
+    const existingBooks = await db.from("books").select("id, title, standard");
+    if (existingBooks.error) {
+      throw new Error(`could not read books (${existingBooks.error.message})`);
+    }
+
+    const bookIds = new Set(existingBooks.data.map((row) => row.id));
+    const bookKeys = new Set(existingBooks.data.map(bookKey));
+    let restoredBooks = 0;
+    let restoredBookFiles = 0;
+    let skippedBooks = 0;
+
+    for (let i = 0; i < backupBooks.length; i += 1) {
+      const book = backupBooks[i];
+      if (!book || typeof book !== "object") continue;
+      const key = bookKey(book);
+      if ((book.id && bookIds.has(book.id)) || bookKeys.has(key)) {
+        skippedBooks += 1;
+        continue;
+      }
+
+      backupStatus.textContent = `Restoring book: ${book.title || "untitled"}…`;
+      let fileUrl = book.file_url ?? null;
+      let uploadedFile = false;
+      const fileInfo = book.id ? fileByBook.get(book.id) : null;
+      const entry = zip && fileInfo && fileInfo.zip_path ? zip.file(fileInfo.zip_path) : null;
+
+      if (entry) {
+        try {
+          const blob = await entry.async("blob");
+          const originalName = String(fileInfo.zip_path).split("/").pop();
+          fileUrl = await uploadRestoredFile(blob, originalName, i + 1);
+          uploadedFile = true;
+        } catch (error) {
+          errors.push(`file for ${book.title || "untitled"}: ${error.message}`);
+        }
+      }
+
+      const payload = {
+        title: book.title,
+        standard: book.standard,
+        note: book.note ?? null,
+        cover_color: book.cover_color || "cover-1",
+        file_url: fileUrl,
+      };
+      if (book.id) payload.id = book.id;
+      if (book.created_at) payload.created_at = book.created_at;
+
+      const { error } = await db.from("books").insert(payload);
+      if (error) {
+        errors.push(`book ${book.title || "untitled"}: ${error.message}`);
+        continue;
+      }
+      restoredBooks += 1;
+      if (uploadedFile) restoredBookFiles += 1;
+      if (book.id) bookIds.add(book.id);
+      bookKeys.add(key);
+    }
+
+    /* Links: add missing rows. */
+    backupStatus.textContent = "Checking links…";
+    const existingLinks = await db.from("links").select("id, url");
+    if (existingLinks.error) {
+      throw new Error(`could not read links (${existingLinks.error.message})`);
+    }
+
+    const linkIds = new Set(existingLinks.data.map((row) => row.id));
+    const linkUrls = new Set(existingLinks.data.map(linkKey));
+    let restoredLinks = 0;
+    let skippedLinks = 0;
+
+    for (const link of backupLinks) {
+      if (!link || typeof link !== "object") continue;
+      const url = linkKey(link);
+      if ((link.id && linkIds.has(link.id)) || (url && linkUrls.has(url))) {
+        skippedLinks += 1;
+        continue;
+      }
+
+      const payload = {
+        title: link.title,
+        url: link.url,
+        tag: link.tag ?? null,
+        description: link.description ?? null,
+        category: link.category === "game" ? "game" : "study",
+      };
+      if (link.id) payload.id = link.id;
+      if (link.created_at) payload.created_at = link.created_at;
+
+      const { error } = await db.from("links").insert(payload);
+      if (error) {
+        errors.push(`link ${link.title || "untitled"}: ${error.message}`);
+        continue;
+      }
+      restoredLinks += 1;
+      if (link.id) linkIds.add(link.id);
+      if (url) linkUrls.add(url);
+    }
+
+    backupStatus.textContent = "Refreshing the desk…";
+    await Promise.all([loadRequests(), loadBooks(), loadLinks()]);
+
+    const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    let summary =
+      `Restored ${plural(restoredRequests, "request")}, ${plural(restoredBooks, "book")} ` +
+      `(${plural(restoredBookFiles, "file")}), ${plural(restoredLinks, "link")}.`;
+    const skippedTotal = skippedRequests + skippedBooks + skippedLinks;
+    if (skippedTotal > 0) {
+      summary +=
+        ` Skipped ${plural(skippedRequests, "request")}, ${plural(skippedBooks, "book")}, ` +
+        `${plural(skippedLinks, "link")} that already exist.`;
+    }
+    if (errors.length) {
+      summary += ` Could not restore ${errors.length} item${errors.length === 1 ? "" : "s"}: ${errors.join("; ")}.`;
+    }
+    backupStatus.textContent = summary;
+  } catch (error) {
+    backupStatus.textContent = `Could not restore the backup: ${error.message}`;
+  }
+
+  backupBtn.disabled = false;
+  restoreBtn.disabled = false;
+  restoreBtn.textContent = "Restore from backup";
+}
+
+restoreBtn.addEventListener("click", () => {
+  restoreFile.value = "";
+  restoreFile.click();
+});
+
+restoreFile.addEventListener("change", async () => {
+  const file = restoreFile.files[0];
+  if (!file) return;
+
+  const ok = window.confirm(
+    "Restore from this backup?\n\nMissing requests, books and links are added. Items that already exist are skipped. Nothing is deleted."
+  );
+  if (!ok) {
+    restoreFile.value = "";
+    return;
+  }
+
+  await restoreBackup(file);
+  restoreFile.value = "";
 });
 
 /* ---------- Add a link or game ---------- */

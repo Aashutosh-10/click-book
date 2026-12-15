@@ -17,11 +17,20 @@ mail. The librarian then adds the book to the shelf.
 - **Librarian desk** — creator sign-in, the list of student requests, a Delete
   button for old or finished requests, a form to upload a book (PDF or EPUB),
   a Remove button for each book, a form to add or delete links and games, and
-  a **Download full backup (.zip)** button. The backup is one `.zip` file with
-  a `backup.json` (requests, books and links) and a `book-files/` folder that
-  holds the real PDF and EPUB files. You can keep it in Google Drive. If the ZIP
-  tool from the internet does not load, the desk saves a `.json` file with the
-  data only.
+  a **Download full backup (.zip)** button and a **Restore from backup** button.
+  The backup is one `.zip` file with a `backup.json` (requests, books and links)
+  and a `book-files/` folder that holds the real PDF and EPUB files. You can
+  keep it in Google Drive. If the ZIP tool from the internet does not load, the
+  desk saves a `.json` file with the data only.
+- **Restore** — pick a backup `.zip` (or a `.json` data backup) in the desk and
+  press **Restore from backup**. The desk adds back the missing requests, books,
+  links and book files. It skips rows that are already there: a request is a
+  match when it has the same id or the same name, standard, purpose, book title
+  and time; a book is a match when it has the same id or the same title and
+  standard; a link is a match when it has the same id or the same web address.
+  Restore never deletes anything. Old restored requests keep their old time,
+  and the mail trigger ignores rows older than 2 minutes, so restore does not
+  send old mails again.
 - **Learn and play** — free links for study and coding (Java, coding courses,
   school lessons, open textbooks) and games that train the brain (coding
   puzzles, AI drawing, 3D design, creative mixing). The librarian can add new
@@ -51,7 +60,8 @@ admin.html     Librarian desk: sign-in, requests, book upload, links
 styles.css     All page styles, including the three page styles
 admin.css      Styles for the desk
 script.js      Form save, shelf load, page style switch
-admin.js       Sign-in, requests, delete request, upload, remove, add/delete links
+admin.js       Sign-in, requests, delete request, upload, remove, add/delete links,
+               backup ZIP download and restore
 config.js      Supabase URL and anon key
 server.py      Small local server for preview (static files only)
 sql/schema.sql Database tables, rules and storage, for reference

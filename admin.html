@@ -69,7 +69,9 @@
 
       <div class="admin-backup">
         <button class="btn btn-ghost" id="backupBtn" type="button">Download full backup (.zip)</button>
-        <p class="admin-count" id="backupStatus" role="status">One ZIP file with requests, books, links and book files.</p>
+        <button class="btn btn-ghost" id="restoreBtn" type="button">Restore from backup</button>
+        <input id="restoreFile" type="file" accept=".zip,.json,application/zip,application/json" hidden />
+        <p class="admin-count" id="backupStatus" role="status">One ZIP file with requests, books, links and book files. Restore adds back what is missing and skips what is already there.</p>
       </div>
 
       <div class="requests" id="requestsList">

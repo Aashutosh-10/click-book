@@ -37,6 +37,12 @@ begin
     return new;
   end if;
 
+  -- Requests restored from an old backup keep their old time.
+  -- Do not mail them again.
+  if new.created_at < now() - interval '2 minutes' then
+    return new;
+  end if;
+
   body := jsonb_build_object(
     'from', 'Click Book <onboarding@resend.dev>',
     'to', jsonb_build_array(mail_to),
