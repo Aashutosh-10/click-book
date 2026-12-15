@@ -45,7 +45,7 @@
       <h1>Sign in to the desk</h1>
       <p class="admin-lede">
         Use the librarian account made in your Supabase project. Only this
-        account can read student requests and add books.
+        account can read student requests, add books, and manage links.
       </p>
       <form id="loginForm" class="card form">
         <div class="field">
@@ -120,6 +120,42 @@
 
       <h2 class="admin-subhead">Books on the shelf</h2>
       <div class="book-admin-list" id="bookAdminList"></div>
+
+      <hr class="admin-rule" />
+
+      <h2>Add a link or game</h2>
+      <p class="admin-lede">Add a study site, a learning source or a new game. It appears in “Learn and play” on the site at once.</p>
+
+      <form id="linkForm" class="card form admin-book-form">
+        <div class="field">
+          <label for="linkTitle">Name</label>
+          <input id="linkTitle" type="text" placeholder="e.g. Java Tutorials" required />
+        </div>
+        <div class="field">
+          <label for="linkUrl">Link (web address)</label>
+          <input id="linkUrl" type="text" placeholder="https://example.com" required />
+        </div>
+        <div class="field">
+          <label for="linkTag">Short label <span class="optional">(optional)</span></label>
+          <input id="linkTag" type="text" placeholder="e.g. Java, Coding, Puzzle" />
+        </div>
+        <div class="field">
+          <label for="linkDescription">Short description <span class="optional">(optional)</span></label>
+          <input id="linkDescription" type="text" placeholder="What will the student find here?" />
+        </div>
+        <div class="field">
+          <label for="linkCategory">Put it under</label>
+          <select id="linkCategory" required>
+            <option value="study">Study and code</option>
+            <option value="game">Games for a fresh mind</option>
+          </select>
+        </div>
+        <button class="btn btn-primary btn-wide" type="submit" id="linkSubmit">Add link</button>
+        <p class="error admin-error" id="linkError" role="alert"></p>
+      </form>
+
+      <h2 class="admin-subhead">Links and games on the site</h2>
+      <div class="book-admin-list" id="linkAdminList"></div>
     </section>
   </main>
 

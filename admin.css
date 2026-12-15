@@ -167,6 +167,18 @@
 
 .book-admin-row a:hover { border-color: var(--gold); }
 
+.link-type {
+  flex: 0 0 auto;
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border: 1px solid var(--line);
+  padding: 0.15rem 0.45rem;
+  color: var(--ink-soft);
+}
+
+.book-admin-row .book-admin-text span { overflow-wrap: anywhere; }
+
 .link-button {
   font-family: var(--sans);
   font-size: 0.7rem;

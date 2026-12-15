@@ -11,6 +11,10 @@ const bookForm = document.getElementById("bookForm");
 const bookError = document.getElementById("bookError");
 const bookSubmit = document.getElementById("bookSubmit");
 const deskEmail = document.getElementById("deskEmail");
+const linkAdminList = document.getElementById("linkAdminList");
+const linkForm = document.getElementById("linkForm");
+const linkError = document.getElementById("linkError");
+const linkSubmit = document.getElementById("linkSubmit");
 
 const isConfigured = Boolean(
   config.supabaseUrl &&
@@ -154,12 +158,44 @@ async function loadBooks() {
     .join("");
 }
 
+async function loadLinks() {
+  const { data, error } = await db
+    .from("links")
+    .select("id, title, url, tag, description, category")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    linkAdminList.innerHTML = `<p class="admin-empty">Could not load links: ${escapeHtml(error.message)}</p>`;
+    return;
+  }
+
+  if (!data.length) {
+    linkAdminList.innerHTML = '<p class="admin-empty">No links added yet.</p>';
+    return;
+  }
+
+  linkAdminList.innerHTML = data
+    .map((link) => {
+      const href = /^https?:\/\//i.test(link.url) ? escapeHtml(link.url) : "#";
+      return `<div class="book-admin-row">
+        <span class="link-type">${link.category === "game" ? "Game" : "Study"}</span>
+        <div class="book-admin-text">
+          <strong>${escapeHtml(link.title)}</strong>
+          <span>${escapeHtml(link.url)}${link.tag ? " · " + escapeHtml(link.tag) : ""}</span>
+        </div>
+        <a href="${href}" target="_blank" rel="noopener noreferrer">Open</a>
+        <button type="button" class="link-button" data-delete-link="${escapeHtml(link.id)}">Delete</button>
+      </div>`;
+    })
+    .join("");
+}
+
 async function openDesk(session) {
   loginPanel.hidden = true;
   deskPanel.hidden = false;
   logoutBtn.hidden = false;
   deskEmail.textContent = session.user.email;
-  await Promise.all([loadRequests(), loadBooks()]);
+  await Promise.all([loadRequests(), loadBooks(), loadLinks()]);
 }
 
 function closeDesk() {
@@ -199,6 +235,79 @@ loginForm.addEventListener("submit", async (event) => {
 logoutBtn.addEventListener("click", async () => {
   await db.auth.signOut();
   loginForm.reset();
+});
+
+/* ---------- Add a link or game ---------- */
+linkForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  linkError.textContent = "";
+
+  const title = document.getElementById("linkTitle").value.trim();
+  let url = document.getElementById("linkUrl").value.trim();
+  const tag = document.getElementById("linkTag").value.trim();
+  const description = document.getElementById("linkDescription").value.trim();
+  const category = document.getElementById("linkCategory").value;
+
+  if (!title || !url) {
+    linkError.textContent = "Please add a name and a link.";
+    return;
+  }
+
+  if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+  let parsed = null;
+  try {
+    parsed = new URL(url);
+  } catch (error) {
+    parsed = null;
+  }
+
+  if (!parsed || !/^https?:$/.test(parsed.protocol)) {
+    linkError.textContent = "Please write a full web address, like https://example.com.";
+    return;
+  }
+
+  linkSubmit.disabled = true;
+  linkSubmit.textContent = "Saving…";
+
+  const { error } = await db.from("links").insert({
+    title,
+    url: parsed.href,
+    tag: tag || null,
+    description: description || null,
+    category,
+  });
+
+  linkSubmit.disabled = false;
+  linkSubmit.textContent = "Add link";
+
+  if (error) {
+    linkError.textContent = `Could not save the link: ${error.message}`;
+    return;
+  }
+
+  linkForm.reset();
+  await loadLinks();
+});
+
+linkAdminList.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-delete-link]");
+  if (!button) return;
+
+  const ok = window.confirm("Delete this link? This cannot be undone.");
+  if (!ok) return;
+
+  button.disabled = true;
+  const { error } = await db
+    .from("links")
+    .delete()
+    .eq("id", button.dataset.deleteLink);
+
+  if (error) {
+    button.disabled = false;
+    linkError.textContent = `Could not delete the link: ${error.message}`;
+    return;
+  }
+  await loadLinks();
 });
 
 /* ---------- Add a book ---------- */

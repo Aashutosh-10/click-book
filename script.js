@@ -177,6 +177,15 @@ try {
 setTheme(savedTheme);
 
 /* ---------- Shelf ---------- */
+function safeUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch (error) {
+    return null;
+  }
+}
+
 function coverClass(book, index) {
   if (book.cover_color) return book.cover_color;
   return `cover-${(index % 4) + 1}`;
@@ -239,6 +248,66 @@ async function loadBooks() {
 }
 
 loadBooks();
+
+/* ---------- Learn and play links ---------- */
+const studyGrid = document.getElementById("studyGrid");
+const gameGrid = document.getElementById("gameGrid");
+
+function renderLinks(links) {
+  const grids = { study: studyGrid, game: gameGrid };
+  const groups = { study: [], game: [] };
+
+  links.forEach((link) => {
+    const href = safeUrl(link.url);
+    if (href && groups[link.category]) groups[link.category].push({ ...link, href });
+  });
+
+  Object.entries(grids).forEach(([category, grid]) => {
+    if (!grid) return;
+    const title = document.querySelector(`[data-link-title="${category}"]`);
+    grid.innerHTML = "";
+
+    groups[category].forEach((link) => {
+      const card = document.createElement("a");
+      card.className = "link-card";
+      card.href = link.href;
+      card.target = "_blank";
+      card.rel = "noopener noreferrer";
+
+      const tag = document.createElement("span");
+      tag.className = "link-tag";
+      tag.textContent = link.tag || (category === "study" ? "Study" : "Game");
+
+      const name = document.createElement("strong");
+      name.textContent = link.title;
+
+      const about = document.createElement("span");
+      about.textContent = link.description || "";
+
+      card.append(tag, name, about);
+      grid.append(card);
+    });
+
+    const empty = groups[category].length === 0;
+    grid.hidden = empty;
+    if (title) title.hidden = empty;
+  });
+}
+
+async function loadLinks() {
+  if (!db) return;
+
+  const { data, error } = await db
+    .from("links")
+    .select("id, title, url, tag, description, category")
+    .order("created_at", { ascending: true });
+
+  /* If the table is not ready, the cards written in the page stay. */
+  if (error || !data) return;
+  renderLinks(data);
+}
+
+loadLinks();
 
 /* ---------- Request form ---------- */
 const messages = {

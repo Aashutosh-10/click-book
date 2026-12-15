@@ -636,6 +636,9 @@ a { color: inherit; text-decoration: none; }
   gap: 1.1rem;
 }
 
+.link-grid[hidden],
+.link-group-title[hidden] { display: none; }
+
 .link-card {
   display: flex;
   flex-direction: column;

@@ -21,8 +21,20 @@ create table if not exists public.books (
   created_at timestamptz not null default now()
 );
 
+-- Learn and play links: study sources and games shown on the site.
+create table if not exists public.links (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  url text not null,
+  tag text,
+  description text,
+  category text not null default 'study' check (category in ('study', 'game')),
+  created_at timestamptz not null default now()
+);
+
 alter table public.requests enable row level security;
 alter table public.books enable row level security;
+alter table public.links enable row level security;
 
 -- Students may send a request, but never read other students' requests.
 drop policy if exists "requests_insert_anyone" on public.requests;
@@ -62,6 +74,21 @@ create policy "books_read_all"
 drop policy if exists "books_write_librarian" on public.books;
 create policy "books_write_librarian"
   on public.books for all
+  to authenticated
+  using (true)
+  with check (true);
+
+-- Everyone can see the learn and play links.
+drop policy if exists "links_read_all" on public.links;
+create policy "links_read_all"
+  on public.links for select
+  to anon, authenticated
+  using (true);
+
+-- Only the signed-in librarian can add or remove links.
+drop policy if exists "links_write_librarian" on public.links;
+create policy "links_write_librarian"
+  on public.links for all
   to authenticated
   using (true)
   with check (true);
