@@ -61,6 +61,18 @@
 
 .admin-backup .admin-count { margin: 0; text-transform: none; letter-spacing: 0.02em; }
 
+.storage-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.storage-box .admin-count { margin: 0; text-transform: none; letter-spacing: 0.02em; }
+
+.storage-warn { color: #a8402f; font-weight: 500; }
+
 .admin-subhead { margin-top: 2.4rem; }
 
 .admin-error:not(:empty) { margin-top: 0.7rem; }

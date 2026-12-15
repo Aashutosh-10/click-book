@@ -16,7 +16,10 @@ mail. The librarian then adds the book to the shelf.
 - **The shelf** — books the librarian uploaded. They appear on the site at once.
 - **Librarian desk** — creator sign-in, the list of student requests, a Delete
   button for old or finished requests, a form to upload a book (PDF or EPUB),
-  a Remove button for each book, a form to add or delete links and games, and
+  a Remove button for each book (it deletes the book file too, to save space), a
+  storage line that shows how much of the free 1 GB is used, a **Clean unused
+  files** button that deletes book files no book uses, a form to add or delete
+  links and games, and
   a **Download full backup (.zip)** button and a **Restore from backup** button.
   The backup is one `.zip` file with a `backup.json` (requests, books and links)
   and a `book-files/` folder that holds the real PDF and EPUB files. You can

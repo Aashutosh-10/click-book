@@ -13,6 +13,8 @@ const bookSubmit = document.getElementById("bookSubmit");
 const deskEmail = document.getElementById("deskEmail");
 const backupBtn = document.getElementById("backupBtn");
 const backupStatus = document.getElementById("backupStatus");
+const storageUsage = document.getElementById("storageUsage");
+const cleanStorageBtn = document.getElementById("cleanStorageBtn");
 const restoreBtn = document.getElementById("restoreBtn");
 const restoreFile = document.getElementById("restoreFile");
 const linkAdminList = document.getElementById("linkAdminList");
@@ -200,7 +202,7 @@ async function openDesk(session) {
   deskPanel.hidden = false;
   logoutBtn.hidden = false;
   deskEmail.textContent = session.user.email;
-  await Promise.all([loadRequests(), loadBooks(), loadLinks()]);
+  await Promise.all([loadRequests(), loadBooks(), loadLinks(), refreshStorageUsage()]);
 }
 
 function closeDesk() {
@@ -241,6 +243,95 @@ logoutBtn.addEventListener("click", async () => {
   await db.auth.signOut();
   loginForm.reset();
 });
+
+/* ---------- Storage space ---------- */
+/* The free Supabase plan gives 1 GB for book files. Keep 100 MB free. */
+const STORAGE_LIMIT_BYTES = 1024 * 1024 * 1024;
+const STORAGE_SAFE_BYTES = 900 * 1024 * 1024;
+
+function formatBytes(bytes) {
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
+}
+
+function storagePathFromUrl(url) {
+  if (!url) return null;
+  try {
+    const path = new URL(url).pathname;
+    const marker = "/book-files/";
+    const at = path.indexOf(marker);
+    if (at === -1) return null;
+    return decodeURIComponent(path.slice(at + marker.length));
+  } catch (error) {
+    return null;
+  }
+}
+
+async function listStorageFiles() {
+  const { data, error } = await db.storage.from("book-files").list("", { limit: 1000 });
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+async function refreshStorageUsage() {
+  if (!storageUsage) return;
+  try {
+    const files = await listStorageFiles();
+    const used = files.reduce((sum, file) => sum + (file.metadata?.size || 0), 0);
+    const percent = Math.min(100, Math.round((used / STORAGE_LIMIT_BYTES) * 100));
+    storageUsage.textContent =
+      `Storage: ${formatBytes(used)} of 1 GB used (${percent}%), ` +
+      `${files.length} file${files.length === 1 ? "" : "s"}.` +
+      (used >= STORAGE_SAFE_BYTES ? " Space is almost full. Remove old books or clean unused files." : "");
+    storageUsage.classList.toggle("storage-warn", used >= STORAGE_SAFE_BYTES);
+  } catch (error) {
+    storageUsage.textContent = `Could not read storage use: ${error.message}`;
+  }
+}
+
+if (cleanStorageBtn) {
+  cleanStorageBtn.addEventListener("click", async () => {
+    const ok = window.confirm(
+      "Delete book files that no book on the shelf uses? This frees space and cannot be undone."
+    );
+    if (!ok) return;
+
+    cleanStorageBtn.disabled = true;
+    cleanStorageBtn.textContent = "Cleaning…";
+
+    try {
+      const files = await listStorageFiles();
+      const { data: books, error } = await db.from("books").select("file_url");
+      if (error) throw new Error(error.message);
+
+      const usedPaths = new Set(
+        books.map((book) => storagePathFromUrl(book.file_url)).filter(Boolean)
+      );
+      const unused = files.filter((file) => !usedPaths.has(file.name));
+
+      if (!unused.length) {
+        storageUsage.textContent = "No unused files found. Nothing to clean.";
+      } else {
+        const freed = unused.reduce((sum, file) => sum + (file.metadata?.size || 0), 0);
+        const { error: removeError } = await db.storage
+          .from("book-files")
+          .remove(unused.map((file) => file.name));
+        if (removeError) throw new Error(removeError.message);
+        await refreshStorageUsage();
+        storageUsage.textContent =
+          `Removed ${unused.length} unused file${unused.length === 1 ? "" : "s"} ` +
+          `(${formatBytes(freed)} freed). ` + storageUsage.textContent;
+      }
+    } catch (error) {
+      storageUsage.textContent = `Could not clean the files: ${error.message}`;
+    }
+
+    cleanStorageBtn.disabled = false;
+    cleanStorageBtn.textContent = "Clean unused files";
+  });
+}
 
 /* ---------- Backup ---------- */
 function safeFileBase(name) {
@@ -738,6 +829,25 @@ bookForm.addEventListener("submit", async (event) => {
   let fileUrl = null;
 
   if (file) {
+    /* Stop before the free 1 GB of file space is full. */
+    try {
+      const files = await listStorageFiles();
+      const used = files.reduce((sum, item) => sum + (item.metadata?.size || 0), 0);
+      if (used + file.size > STORAGE_SAFE_BYTES) {
+        bookError.textContent =
+          `Not enough free space. The book files use ${formatBytes(used)} of 1 GB. ` +
+          "Remove old books or press Clean unused files, then try again.";
+        bookSubmit.disabled = false;
+        bookSubmit.textContent = "Add to shelf";
+        return;
+      }
+    } catch (error) {
+      bookError.textContent = `Could not check the free space: ${error.message}`;
+      bookSubmit.disabled = false;
+      bookSubmit.textContent = "Add to shelf";
+      return;
+    }
+
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
     const path = `${Date.now()}-${safeName}`;
     const { error: uploadError } = await db.storage
@@ -772,7 +882,7 @@ bookForm.addEventListener("submit", async (event) => {
   }
 
   bookForm.reset();
-  await loadBooks();
+  await Promise.all([loadBooks(), refreshStorageUsage()]);
 });
 
 bookAdminList.addEventListener("click", async (event) => {
@@ -780,6 +890,31 @@ bookAdminList.addEventListener("click", async (event) => {
   if (!button) return;
 
   button.disabled = true;
+
+  /* Remove the book file too, so the free space is not wasted. */
+  const { data: book, error: readError } = await db
+    .from("books")
+    .select("file_url")
+    .eq("id", button.dataset.delete)
+    .maybeSingle();
+
+  if (readError) {
+    button.disabled = false;
+    bookError.textContent = `Could not remove the book: ${readError.message}`;
+    return;
+  }
+
+  const filePath = storagePathFromUrl(book?.file_url);
+  if (filePath) {
+    const { error: fileError } = await db.storage.from("book-files").remove([filePath]);
+    if (fileError) {
+      button.disabled = false;
+      bookError.textContent =
+        `Could not delete the book file: ${fileError.message}. The book was not removed.`;
+      return;
+    }
+  }
+
   const { error } = await db.from("books").delete().eq("id", button.dataset.delete);
 
   if (error) {
@@ -787,5 +922,5 @@ bookAdminList.addEventListener("click", async (event) => {
     bookError.textContent = `Could not remove the book: ${error.message}`;
     return;
   }
-  await loadBooks();
+  await Promise.all([loadBooks(), refreshStorageUsage()]);
 });
