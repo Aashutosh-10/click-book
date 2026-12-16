@@ -3,7 +3,7 @@
 -- If the links table already exists, run the "alter table" line near the top too.
 --
 -- Every link belongs to one standard (Standard 6 .. Standard 12, College — Year 1 .. 3).
--- Each standard has 5 study links and 4 short games, picked for its subjects and age.
+-- Each standard has 6 study links and 4 short games, picked for its subjects and age.
 -- The page shows only the links for the selected standard, so no site is forced on a student.
 -- To replace the starting links with this list on an existing database:
 --   delete from public.links;  then run the insert below.
@@ -37,7 +37,7 @@ create policy "links_write_librarian"
   using (true)
   with check (true);
 
--- Links for each standard: 5 study links and 4 short games per standard.
+-- Links for each standard: 6 study links and 4 short games per standard.
 insert into public.links (title, url, tag, description, category, standard)
 select v.title, v.url, v.tag, v.description, v.category, v.standard
 from (values
@@ -47,6 +47,7 @@ from (values
   ('StoryWeaver', 'https://storyweaver.org.in/', 'English', 'Free stories to read in English and Indian languages.', 'study', 'Standard 6'),
   ('National Geographic Kids', 'https://kids.nationalgeographic.com/', 'Social Science', 'Facts, videos and photos about animals, space and the world.', 'study', 'Standard 6'),
   ('TypingClub', 'https://www.typingclub.com/', 'Computer', 'Learn to type with short, free lessons.', 'study', 'Standard 6'),
+  ('NCERT Textbooks — Class 6', 'https://ncert.nic.in/', 'School books', 'Class 6 NCERT books, free to download.', 'study', 'Standard 6'),
   ('Math Playground', 'https://www.mathplayground.com/', 'Maths', 'Short maths games and puzzles for Class 6.', 'game', 'Standard 6'),
   ('NASA Space Place', 'https://spaceplace.nasa.gov/', 'Space', 'Space and Earth games, facts and easy projects.', 'game', 'Standard 6'),
   ('Quick, Draw!', 'https://quickdraw.withgoogle.com/', 'Drawing', 'Draw a thing and see if the computer can guess it.', 'game', 'Standard 6'),
@@ -58,6 +59,7 @@ from (values
   ('BBC Learning English', 'https://www.bbc.co.uk/learningenglish/', 'English', 'Free English lessons, videos and grammar.', 'study', 'Standard 7'),
   ('National Geographic Education', 'https://education.nationalgeographic.org/', 'Social Science', 'Lessons and maps for geography and history.', 'study', 'Standard 7'),
   ('CS Unplugged', 'https://www.csunplugged.org/en/', 'Computer', 'Learn computing ideas with puzzles, no computer needed.', 'study', 'Standard 7'),
+  ('NCERT Textbooks — Class 7', 'https://ncert.nic.in/', 'School books', 'Class 7 NCERT books, free to download.', 'study', 'Standard 7'),
   ('Funbrain', 'https://www.funbrain.com/', 'Brain', 'Short maths and reading games.', 'game', 'Standard 7'),
   ('World Geography Games', 'https://world-geography-games.com/', 'Geography', 'Map and flag games to learn the world.', 'game', 'Standard 7'),
   ('Blockly Games', 'https://blockly.games/', 'Puzzles', 'Puzzle games that teach easy coding ideas.', 'game', 'Standard 7'),
@@ -69,6 +71,7 @@ from (values
   ('Project Gutenberg', 'https://www.gutenberg.org/', 'English', 'Free classic books to read online.', 'study', 'Standard 8'),
   ('Google Arts & Culture', 'https://artsandculture.google.com/', 'History', 'See art, monuments and history from around the world.', 'study', 'Standard 8'),
   ('Code.org', 'https://code.org/learn', 'Computer', 'Short coding tasks made for school students.', 'study', 'Standard 8'),
+  ('NCERT Textbooks — Class 8', 'https://ncert.nic.in/', 'School books', 'Class 8 NCERT books, free to download.', 'study', 'Standard 8'),
   ('Transum', 'https://www.transum.org/', 'Maths', 'Maths puzzles, games and quick starters.', 'game', 'Standard 8'),
   ('Tinkercad', 'https://www.tinkercad.com/', '3D design', 'Design 3D models and simple circuits in the browser.', 'game', 'Standard 8'),
   ('Nitro Type', 'https://www.nitrotype.com/', 'Typing', 'A free typing race game.', 'game', 'Standard 8'),
@@ -80,6 +83,7 @@ from (values
   ('PhET Simulations', 'https://phet.colorado.edu/en/simulations/browse', 'Science', 'Free interactive simulations for physics, chemistry and biology.', 'study', 'Standard 9'),
   ('BBC Learning English', 'https://www.bbc.co.uk/learningenglish/', 'English', 'Free English lessons, videos and grammar.', 'study', 'Standard 9'),
   ('CBSE Academic', 'https://cbseacademic.nic.in/', 'Exam prep', 'Syllabus, sample papers and study material from CBSE.', 'study', 'Standard 9'),
+  ('Khan Academy — Grammar', 'https://www.khanacademy.org/humanities/grammar', 'English', 'Grammar lessons and practice for clear writing.', 'study', 'Standard 9'),
   ('Chess.com', 'https://www.chess.com/', 'Strategy', 'Play chess free and train your brain.', 'game', 'Standard 9'),
   ('Sudoku.com', 'https://sudoku.com/', 'Logic', 'Number puzzles in easy to hard levels.', 'game', 'Standard 9'),
   ('GeoGuessr', 'https://www.geoguessr.com/', 'World', 'Map games: guess where you are in the world.', 'game', 'Standard 9'),
@@ -91,6 +95,7 @@ from (values
   ('CBSE Academic', 'https://cbseacademic.nic.in/', 'Exam prep', 'Sample papers and marking schemes for board exams.', 'study', 'Standard 10'),
   ('Khan Academy — High School Biology', 'https://www.khanacademy.org/science/high-school-biology', 'Science', 'Cells, genetics, ecology and the human body.', 'study', 'Standard 10'),
   ('National Geographic Education', 'https://education.nationalgeographic.org/', 'Geography', 'Maps and lessons for geography and the environment.', 'study', 'Standard 10'),
+  ('Khan Academy — Chemistry', 'https://www.khanacademy.org/science/chemistry', 'Science', 'Atoms, reactions, acids and bases for Class 10.', 'study', 'Standard 10'),
   ('GeoGuessr', 'https://www.geoguessr.com/', 'World', 'Map games: guess where you are in the world.', 'game', 'Standard 10'),
   ('Quizlet', 'https://quizlet.com/', 'Revision', 'Free flashcards and study games to revise.', 'game', 'Standard 10'),
   ('GeoGebra', 'https://www.geogebra.org/', 'Maths', 'Interactive maths tools and puzzles for graphs and shapes.', 'game', 'Standard 10'),
@@ -102,6 +107,7 @@ from (values
   ('Khan Academy — Calculus 1', 'https://www.khanacademy.org/math/calculus-1', 'Maths', 'Limits and derivatives for Class 11 and beyond.', 'study', 'Standard 11'),
   ('NCERT Textbooks — Class 11', 'https://ncert.nic.in/', 'School books', 'Class 11 NCERT books, free to download.', 'study', 'Standard 11'),
   ('SWAYAM', 'https://swayam.gov.in/', 'Courses', 'Free courses from school to college level, by Indian teachers.', 'study', 'Standard 11'),
+  ('freeCodeCamp', 'https://www.freecodecamp.org/learn/', 'Coding', 'Free courses in coding, maths and computer science.', 'study', 'Standard 11'),
   ('CheckiO', 'https://checkio.org/', 'Python', 'Learn Python by solving puzzles.', 'game', 'Standard 11'),
   ('CodinGame', 'https://www.codingame.com/start', 'Coding', 'Solve small puzzles with code and climb levels.', 'game', 'Standard 11'),
   ('GeoGebra', 'https://www.geogebra.org/', 'Maths', 'Interactive maths tools and puzzles for graphs and shapes.', 'game', 'Standard 11'),
@@ -113,6 +119,7 @@ from (values
   ('Khan Academy — Biology', 'https://www.khanacademy.org/science/biology', 'Biology', 'Cells, genetics, ecology and the human body.', 'study', 'Standard 12'),
   ('Khan Academy — Calculus 2', 'https://www.khanacademy.org/math/calculus-2', 'Maths', 'Integrals and series for Class 12 and beyond.', 'study', 'Standard 12'),
   ('Khan Academy — Physics', 'https://www.khanacademy.org/science/physics', 'Physics', 'Motion, energy, waves and electricity.', 'study', 'Standard 12'),
+  ('W3Schools Java', 'https://www.w3schools.com/java/', 'Java', 'Short Java lessons with examples you can run on the page.', 'study', 'Standard 12'),
   ('HackerRank', 'https://www.hackerrank.com/', 'Coding', 'Practice coding problems and join free contests.', 'game', 'Standard 12'),
   ('Quizlet', 'https://quizlet.com/', 'Revision', 'Free flashcards and study games to revise.', 'game', 'Standard 12'),
   ('CodinGame', 'https://www.codingame.com/start', 'Coding', 'Solve small puzzles with code and climb levels.', 'game', 'Standard 12'),
@@ -124,6 +131,7 @@ from (values
   ('CS50 — Harvard', 'https://cs50.harvard.edu/x/', 'Computer', 'The free introduction to computer science from Harvard.', 'study', 'College — Year 1'),
   ('OpenStax', 'https://openstax.org/', 'Books', 'Free textbooks for college subjects.', 'study', 'College — Year 1'),
   ('Khan Academy — Calculus 1', 'https://www.khanacademy.org/math/calculus-1', 'Maths', 'Limits and derivatives, step by step.', 'study', 'College — Year 1'),
+  ('Oracle Java Tutorials', 'https://docs.oracle.com/javase/tutorial/', 'Java', 'The official Java lessons. Start with the basics and go step by step.', 'study', 'College — Year 1'),
   ('LeetCode', 'https://leetcode.com/problemset/', 'Coding', 'Coding puzzles with easy to hard levels.', 'game', 'College — Year 1'),
   ('Lichess', 'https://lichess.org/', 'Strategy', 'Free and open chess for all levels.', 'game', 'College — Year 1'),
   ('Codewars', 'https://www.codewars.com/', 'Coding', 'Short coding puzzles that get harder as you rank up.', 'game', 'College — Year 1'),
@@ -135,6 +143,7 @@ from (values
   ('Kaggle Learn', 'https://www.kaggle.com/learn', 'Data', 'Free short courses in Python, data and machine learning.', 'study', 'College — Year 2'),
   ('MIT OpenCourseWare', 'https://ocw.mit.edu/', 'Courses', 'Free lecture notes and videos for college courses.', 'study', 'College — Year 2'),
   ('OpenStax', 'https://openstax.org/', 'Books', 'Free textbooks for college subjects.', 'study', 'College — Year 2'),
+  ('Khan Academy — Statistics and Probability', 'https://www.khanacademy.org/math/statistics-probability', 'Maths', 'Data, chance, probability and statistics for degree courses.', 'study', 'College — Year 2'),
   ('CodeChef', 'https://www.codechef.com/', 'Coding', 'Free coding practice and contests.', 'game', 'College — Year 2'),
   ('Kaggle Competitions', 'https://www.kaggle.com/competitions', 'Data', 'Try real data challenges and learn from other people''s answers.', 'game', 'College — Year 2'),
   ('Lichess', 'https://lichess.org/', 'Strategy', 'Free and open chess for all levels.', 'game', 'College — Year 2'),
@@ -146,6 +155,7 @@ from (values
   ('Google Machine Learning Crash Course', 'https://developers.google.com/machine-learning/crash-course', 'AI', 'Free lessons in machine learning from Google.', 'study', 'College — Year 3'),
   ('SWAYAM', 'https://swayam.gov.in/', 'Courses', 'Free courses from school to college level, by Indian teachers.', 'study', 'College — Year 3'),
   ('GeeksforGeeks', 'https://www.geeksforgeeks.org/', 'Computer', 'Notes and examples for coding subjects, from data structures to databases.', 'study', 'College — Year 3'),
+  ('freeCodeCamp', 'https://www.freecodecamp.org/learn/', 'Coding', 'Free courses and projects in coding, maths and computer science.', 'study', 'College — Year 3'),
   ('Project Euler', 'https://projecteuler.net/', 'Maths', 'Maths and coding puzzles that get harder as you go.', 'game', 'College — Year 3'),
   ('LeetCode', 'https://leetcode.com/problemset/', 'Coding', 'Coding puzzles with easy to hard levels.', 'game', 'College — Year 3'),
   ('Kaggle Competitions', 'https://www.kaggle.com/competitions', 'Data', 'Try real data challenges and learn from other people''s answers.', 'game', 'College — Year 3'),

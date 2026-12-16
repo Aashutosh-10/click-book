@@ -16,9 +16,11 @@ mail. The librarian then adds the book to the shelf.
 - **The shelf** — books the librarian uploaded. They appear on the site at once.
 - **Librarian desk** — creator sign-in, the list of student requests, a Delete
   button for old or finished requests, a form to upload a book (PDF or EPUB),
-  every Learn & play link belongs to one standard (5 study links and 4 short
-  games per standard), matched to that class and age. The page shows only the
-  links for the selected standard and marks games as optional. The librarian desk has a Remove button for each book (it deletes the book file too, to save space), a
+  every Learn & play link belongs to one standard (6 study links and 4 short
+  games per standard), matched to that class, course and age. Standard 11, 12
+  and the college years include links for degree courses such as Java, coding
+  practice and data. The page shows only the links for the selected standard
+  and marks games as optional. The librarian desk has a Remove button for each book (it deletes the book file too, to save space), a
   storage line that shows how much of the free 1 GB is used, a **Clean unused
   files** button that deletes book files no book uses, a form to add or delete
   links and games, and
