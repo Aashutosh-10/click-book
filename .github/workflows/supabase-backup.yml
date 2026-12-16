@@ -1,0 +1,72 @@
+name: Supabase backup
+
+on:
+  schedule:
+    # Every Sunday at 00:00 UTC (midnight).
+    - cron: "0 0 * * 0"
+  # Lets you run the backup by hand from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Export requests, books and links
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Install PostgreSQL 17 client (pg_dump and psql)
+        run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+
+      - name: Export tables
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_DB_URL:-}" ]; then
+            echo "Secret SUPABASE_DB_URL is missing." >&2
+            exit 1
+          fi
+
+          stamp="$(date -u +%Y%m%d-%H%M%S)"
+          out="backup/clickbook-${stamp}"
+          mkdir -p "$out"
+
+          # SQL dump: structure and data of the three tables.
+          pg_dump "$SUPABASE_DB_URL" \
+            --format=plain \
+            --no-owner \
+            --no-privileges \
+            --table=public.requests \
+            --table=public.books \
+            --table=public.links \
+            > "$out/clickbook-${stamp}.sql"
+
+          # JSON dump: one JSON array per table.
+          for table in requests books links; do
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -At \
+              -c "select coalesce(json_agg(row_to_json(t)), '[]'::json) from public.${table} t" \
+              > "$out/${table}.json"
+          done
+
+          echo "BACKUP_DIR=$out" >> "$GITHUB_ENV"
+          ls -lh "$out"
+
+      - name: Upload backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: clickbook-supabase-backup-${{ github.run_number }}
+          path: ${{ env.BACKUP_DIR }}
+          retention-days: 90
+          if-no-files-found: error
