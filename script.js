@@ -466,7 +466,8 @@ const messages = {
 };
 
 function setError(field, message) {
-  const wrap = form.querySelector(`[data-error-for="${field}"]`).closest(".field, .captcha-field");
+  const box = form.querySelector(`[data-error-for="${field}"]`);
+  const wrap = box.closest(".field, .captcha-field");
   wrap.classList.toggle("invalid", Boolean(message));
   box.textContent = message || "";
   return !message;
