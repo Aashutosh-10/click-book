@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500&family=Archivo+Black&family=Space+Grotesk:wght@400;500;700&family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
   <div class="edge-decor" aria-hidden="true">
@@ -213,6 +214,11 @@
           <div class="field">
             <label for="book">Book you need <span class="optional">(optional)</span></label>
             <input id="book" name="book" type="text" placeholder="e.g. Mathematics, Part II" />
+          </div>
+
+          <div class="field captcha-field">
+            <div id="turnstileBox"></div>
+            <p class="error" data-error-for="captcha"></p>
           </div>
 
           <button class="btn btn-primary btn-wide" type="submit">Submit request</button>

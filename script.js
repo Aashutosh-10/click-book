@@ -4,6 +4,10 @@ const successText = document.getElementById("successText");
 const shelfGrid = document.getElementById("shelfGrid");
 const shelfNote = document.getElementById("shelfNote");
 const submitButton = form.querySelector("button[type=submit]");
+const turnstileBox = document.getElementById("turnstileBox");
+const captchaError = form.querySelector('[data-error-for="captcha"]');
+let turnstileToken = "";
+let turnstileWidgetId = null;
 const yourStandard = document.getElementById("yourStandard");
 const formStandard = document.getElementById("standard");
 const standardBarNote = document.getElementById("standardBarNote");
@@ -462,9 +466,7 @@ const messages = {
 };
 
 function setError(field, message) {
-  const input = document.getElementById(field);
-  const box = form.querySelector(`[data-error-for="${field}"]`);
-  const wrap = input.closest(".field");
+  const wrap = form.querySelector(`[data-error-for="${field}"]`).closest(".field, .captcha-field");
   wrap.classList.toggle("invalid", Boolean(message));
   box.textContent = message || "";
   return !message;
@@ -474,6 +476,57 @@ function validate(field) {
   const value = document.getElementById(field).value.trim();
   return setError(field, value ? "" : messages[field]);
 }
+
+/* ---------- Cloudflare Turnstile (CAPTCHA) ---------- */
+function setCaptchaError(message) {
+  if (!captchaError) return;
+  captchaError.textContent = message || "";
+  const wrap = captchaError.closest(".field");
+  if (wrap) wrap.classList.toggle("invalid", Boolean(message));
+}
+
+function resetCaptcha() {
+  turnstileToken = "";
+  if (window.turnstile && turnstileWidgetId !== null) {
+    try {
+      window.turnstile.reset(turnstileWidgetId);
+    } catch (error) {
+      /* widget may not be ready */
+    }
+  }
+}
+
+function renderTurnstile() {
+  if (!turnstileBox) return;
+  const siteKey = config.turnstileSiteKey || "";
+  if (!siteKey || siteKey === "YOUR_TURNSTILE_SITE_KEY") {
+    setCaptchaError("The security check is not set up yet. Please try again later.");
+    return;
+  }
+  if (!window.turnstile || typeof window.turnstile.render !== "function") {
+    /* Script is still loading; try again shortly. */
+    setTimeout(renderTurnstile, 300);
+    return;
+  }
+  turnstileWidgetId = window.turnstile.render(turnstileBox, {
+    sitekey: siteKey,
+    theme: "auto",
+    callback: (token) => {
+      turnstileToken = token;
+      setCaptchaError("");
+    },
+    "expired-callback": () => {
+      turnstileToken = "";
+      setCaptchaError("The security check expired. Please check the box again.");
+    },
+    "error-callback": () => {
+      turnstileToken = "";
+      setCaptchaError("The security check failed. Please try again.");
+    },
+  });
+}
+
+renderTurnstile();
 
 ["name", "standard", "purpose"].forEach((field) => {
   const input = document.getElementById(field);
@@ -510,6 +563,11 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
+  if (!turnstileToken) {
+    setCaptchaError("Please complete the security check before sending.");
+    return;
+  }
+
   const name = document.getElementById("name").value.trim();
   const standard = document.getElementById("standard").value;
   const purpose = document.getElementById("purpose").value;
@@ -534,6 +592,7 @@ form.addEventListener("submit", async (event) => {
       success.hidden = false;
       submitButton.disabled = false;
       submitButton.textContent = "Submit request";
+      resetCaptcha();
       return;
     }
     saved = true;
@@ -543,6 +602,7 @@ form.addEventListener("submit", async (event) => {
   form.querySelectorAll(".error").forEach((box) => (box.textContent = ""));
   submitButton.disabled = false;
   submitButton.textContent = "Submit request";
+  resetCaptcha();
   /* The form reset clears the select; keep the class the student picked. */
   if (formStandard && chosenStandard) formStandard.value = chosenStandard;
   showSuccess(name, standard, purpose, book, saved);
