@@ -48,7 +48,7 @@ try {
 
 /* ---------- Style switcher ---------- */
 const themeButtons = document.querySelectorAll("[data-theme]");
-const THEMES = ["classic", "genz", "alpha"];
+const THEMES = ["classic", "genz", "alpha", "futuristic"];
 
 /* Words for each style. data-copy on an element picks its line. */
 const COPY = {
@@ -161,7 +161,9 @@ const COPY = {
 function applyCopy(theme) {
   document.querySelectorAll("[data-copy]").forEach((el) => {
     const lines = COPY[el.dataset.copy];
-    if (lines && lines[theme]) el.innerHTML = lines[theme];
+    /* Themes without their own words use the Classic words. */
+    const text = lines && (lines[theme] || lines.classic);
+    if (text) el.innerHTML = text;
   });
   updateLinkHeadings();
 }
@@ -184,7 +186,8 @@ function updateLinkHeadings() {
   if (!chosenStandard) return;
   Object.entries(LINK_HEADINGS).forEach(([category, lines]) => {
     const title = document.querySelector(`[data-link-title="${category}"]`);
-    if (title) title.textContent = lines[currentTheme](chosenStandard);
+    const line = lines[currentTheme] || lines.classic;
+    if (title && line) title.textContent = line(chosenStandard);
   });
 }
 
