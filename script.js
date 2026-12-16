@@ -4,6 +4,9 @@ const successText = document.getElementById("successText");
 const shelfGrid = document.getElementById("shelfGrid");
 const shelfNote = document.getElementById("shelfNote");
 const submitButton = form.querySelector("button[type=submit]");
+const learnStandard = document.getElementById("learnStandard");
+let allLinks = [];
+let currentTheme = "classic";
 
 document.getElementById("year").textContent = new Date().getFullYear();
 
@@ -115,16 +118,6 @@ const COPY = {
     genz: "links that actually slap. pick your standard and level up your brain between books, no cap.",
     alpha: "Tap a card to learn something new or play a smart game! Pick your class first. 🎈",
   },
-  studyHeading: {
-    classic: "Study and code — Java and more",
-    genz: "📚 get good: code + study",
-    alpha: "📚 Learn cool things!",
-  },
-  gamesHeading: {
-    classic: "Games for a fresh mind",
-    genz: "🎮 brain break: games",
-    alpha: "🎮 Play brain games!",
-  },
   quote: {
     classic: "“A book in a student’s hands is the quietest form of help there is.”",
     genz: "“a book in your hands = free glow up, fr.”",
@@ -147,10 +140,34 @@ function applyCopy(theme) {
     const lines = COPY[el.dataset.copy];
     if (lines && lines[theme]) el.innerHTML = lines[theme];
   });
+  updateLinkHeadings();
+}
+
+/* Link headings name the selected standard. */
+const LINK_HEADINGS = {
+  study: {
+    classic: (s) => `Study links for ${s}`,
+    genz: (s) => `📚 study links for ${s}`,
+    alpha: (s) => `📚 Learn for ${s}!`,
+  },
+  game: {
+    classic: (s) => `Short games for ${s}`,
+    genz: (s) => `🎮 short break games for ${s}`,
+    alpha: (s) => `🎮 Short games for ${s}!`,
+  },
+};
+
+function updateLinkHeadings() {
+  const standard = learnStandard && learnStandard.value ? learnStandard.value : "your class";
+  Object.entries(LINK_HEADINGS).forEach(([category, lines]) => {
+    const title = document.querySelector(`[data-link-title="${category}"]`);
+    if (title) title.textContent = lines[currentTheme](standard);
+  });
 }
 
 function setTheme(name) {
   const theme = THEMES.includes(name) ? name : "classic";
+  currentTheme = theme;
   document.body.classList.remove(...THEMES.map((t) => `theme-${t}`));
   document.body.classList.add(`theme-${theme}`);
   themeButtons.forEach((btn) => {
@@ -252,8 +269,6 @@ loadBooks();
 /* ---------- Learn and play links ---------- */
 const studyGrid = document.getElementById("studyGrid");
 const gameGrid = document.getElementById("gameGrid");
-const learnStandard = document.getElementById("learnStandard");
-let allLinks = [];
 
 function renderLinks(links, standard) {
   const grids = { study: studyGrid, game: gameGrid };
@@ -316,6 +331,7 @@ async function loadLinks() {
 
 if (learnStandard) {
   learnStandard.addEventListener("change", () => {
+    updateLinkHeadings();
     renderLinks(allLinks, learnStandard.value);
   });
 }
