@@ -48,6 +48,25 @@
         </div>
       </div>
     </div>
+    <div class="standard-bar">
+      <div class="wrap standard-bar-inner">
+        <label for="yourStandard">Your standard</label>
+        <select id="yourStandard">
+          <option value="">Select your class</option>
+          <option>Standard 6</option>
+          <option>Standard 7</option>
+          <option>Standard 8</option>
+          <option>Standard 9</option>
+          <option>Standard 10</option>
+          <option>Standard 11</option>
+          <option>Standard 12</option>
+          <option>College — Year 1</option>
+          <option>College — Year 2</option>
+          <option>College — Year 3</option>
+        </select>
+        <span class="standard-bar-note" id="standardBarNote">Pick your class once. The shelf, the request form and Learn &amp; play will show only your class.</span>
+      </div>
+    </div>
   </header>
 
   <main id="top">
@@ -218,22 +237,37 @@
           <span class="sticker sticker-alpha sticker-shelf">pick me! 🙋</span>
         </div>
         <div class="shelf-grid" id="shelfGrid">
-          <article class="book">
-            <div class="book-cover cover-1"><span>Mathematics</span><small>Part II</small></div>
-            <h3>Mathematics, Part II</h3>
-            <p>Standard 10 · Algebra and geometry</p>
+          <article class="book" data-standard="Standard 6">
+            <div class="book-cover cover-2"><span>Science</span><small>Curiosity</small></div>
+            <h3>Science: Curiosity</h3>
+            <p>Standard 6 · Matter, plants and the world</p>
           </article>
-          <article class="book">
-            <div class="book-cover cover-2"><span>Physics</span><small>Concepts</small></div>
-            <h3>Physics: Concepts</h3>
-            <p>Standard 11 · Motion and energy</p>
+          <article class="book" data-standard="Standard 7">
+            <div class="book-cover cover-3"><span>Mathematics</span><small>Class 7</small></div>
+            <h3>Mathematics — Class 7</h3>
+            <p>Standard 7 · Integers, fractions and equations</p>
           </article>
-          <article class="book">
+          <article class="book" data-standard="Standard 8">
+            <div class="book-cover cover-4"><span>Social Science</span><small>Class 8</small></div>
+            <h3>Social Science — Class 8</h3>
+            <p>Standard 8 · History, geography and civics</p>
+          </article>
+          <article class="book" data-standard="Standard 9">
             <div class="book-cover cover-3"><span>English</span><small>Reader</small></div>
             <h3>The English Reader</h3>
             <p>Standard 9 · Prose and poetry</p>
           </article>
-          <article class="book">
+          <article class="book" data-standard="Standard 10">
+            <div class="book-cover cover-1"><span>Mathematics</span><small>Part II</small></div>
+            <h3>Mathematics, Part II</h3>
+            <p>Standard 10 · Algebra and geometry</p>
+          </article>
+          <article class="book" data-standard="Standard 11">
+            <div class="book-cover cover-2"><span>Physics</span><small>Concepts</small></div>
+            <h3>Physics: Concepts</h3>
+            <p>Standard 11 · Motion and energy</p>
+          </article>
+          <article class="book" data-standard="Standard 12">
             <div class="book-cover cover-4"><span>Chemistry</span><small>Foundations</small></div>
             <h3>Chemistry Foundations</h3>
             <p>Standard 12 · Elements and bonds</p>
@@ -252,28 +286,12 @@
           <p class="section-lede" data-copy="learnLede">Free links for study, coding and a curious mind.</p>
         </div>
 
-        <div class="field standard-picker">
-          <label for="learnStandard">Show for your standard</label>
-          <select id="learnStandard">
-            <option>Standard 6</option>
-            <option>Standard 7</option>
-            <option>Standard 8</option>
-            <option>Standard 9</option>
-            <option>Standard 10</option>
-            <option>Standard 11</option>
-            <option>Standard 12</option>
-            <option>College — Year 1</option>
-            <option>College — Year 2</option>
-            <option>College — Year 3</option>
-          </select>
-        </div>
-        <p class="link-note">
-          Links are shown only for the selected standard. Games are optional:
-          take a short break if you want one.
+        <p class="link-note" id="linkStandardNote">
+          Pick your standard at the top of the page to see study links and games for your class.
         </p>
 
-        <h3 class="link-group-title" data-link-title="study">Study links for Standard 6</h3>
-        <div class="link-grid" id="studyGrid">
+        <h3 class="link-group-title" data-link-title="study" hidden>Study links</h3>
+        <div class="link-grid" id="studyGrid" hidden>
           <a class="link-card" href="https://www.khanacademy.org/math/cc-sixth-grade-math" target="_blank" rel="noopener noreferrer">
             <span class="link-tag">Maths</span>
             <strong>Khan Academy — Class 6 Maths</strong>
@@ -306,8 +324,8 @@
           </a>
         </div>
 
-        <h3 class="link-group-title" data-link-title="game">Short games for Standard 6</h3>
-        <div class="link-grid" id="gameGrid">
+        <h3 class="link-group-title" data-link-title="game" hidden>Short games</h3>
+        <div class="link-grid" id="gameGrid" hidden>
           <a class="link-card" href="https://www.mathplayground.com/" target="_blank" rel="noopener noreferrer">
             <span class="link-tag">Maths</span>
             <strong>Math Playground</strong>

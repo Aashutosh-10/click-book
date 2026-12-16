@@ -4,7 +4,10 @@ const successText = document.getElementById("successText");
 const shelfGrid = document.getElementById("shelfGrid");
 const shelfNote = document.getElementById("shelfNote");
 const submitButton = form.querySelector("button[type=submit]");
-const learnStandard = document.getElementById("learnStandard");
+const yourStandard = document.getElementById("yourStandard");
+const formStandard = document.getElementById("standard");
+const standardBarNote = document.getElementById("standardBarNote");
+const linkStandardNote = document.getElementById("linkStandardNote");
 let allLinks = [];
 let currentTheme = "classic";
 
@@ -22,6 +25,20 @@ const isConfigured = Boolean(
 const db = isConfigured
   ? window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey)
   : null;
+
+/* ---------- Your standard: one picker for the shelf, the form and Learn and play ---------- */
+const STANDARD_KEY = "clickbook-standard";
+const STANDARDS = yourStandard
+  ? [...yourStandard.options].map((option) => option.value).filter(Boolean)
+  : [];
+let chosenStandard = "";
+
+try {
+  const saved = localStorage.getItem(STANDARD_KEY);
+  if (saved && STANDARDS.includes(saved)) chosenStandard = saved;
+} catch (error) {
+  /* ignore blocked storage */
+}
 
 /* ---------- Style switcher ---------- */
 const themeButtons = document.querySelectorAll("[data-theme]");
@@ -114,9 +131,9 @@ const COPY = {
     alpha: "Fun links for your brain! 🧠✨",
   },
   learnLede: {
-    classic: "Free links for study, coding and a curious mind. Pick your standard to see links for your class.",
-    genz: "links that actually slap. pick your standard and level up your brain between books, no cap.",
-    alpha: "Tap a card to learn something new or play a smart game! Pick your class first. 🎈",
+    classic: "Free links for study, coding and a curious mind. Pick your class once at the top of the page: the shelf, the form and these links change with it.",
+    genz: "links that actually slap. pick your class at the top once and everything here changes to match you, no cap.",
+    alpha: "Tap a card to learn something new or play a smart game! Pick your class at the top first. 🎈",
   },
   quote: {
     classic: "“A book in a student’s hands is the quietest form of help there is.”",
@@ -158,10 +175,10 @@ const LINK_HEADINGS = {
 };
 
 function updateLinkHeadings() {
-  const standard = learnStandard && learnStandard.value ? learnStandard.value : "your class";
+  if (!chosenStandard) return;
   Object.entries(LINK_HEADINGS).forEach(([category, lines]) => {
     const title = document.querySelector(`[data-link-title="${category}"]`);
-    if (title) title.textContent = lines[currentTheme](standard);
+    if (title) title.textContent = lines[currentTheme](chosenStandard);
   });
 }
 
@@ -208,9 +225,18 @@ function coverClass(book, index) {
   return `cover-${(index % 4) + 1}`;
 }
 
-function renderBooks(books) {
-  if (!books.length) return;
+/* Sample shelf cards written in the page. They show when the desk has no book yet for that standard. */
+const sampleShelves = {};
+document.querySelectorAll("#shelfGrid .book[data-standard]").forEach((card) => {
+  const std = card.dataset.standard;
+  if (!sampleShelves[std]) sampleShelves[std] = [];
+  sampleShelves[std].push(card.outerHTML);
+});
+const allSampleShelves = Object.values(sampleShelves).flat();
 
+let allBooks = [];
+
+function renderBooks(books, noteText) {
   shelfGrid.innerHTML = "";
   books.forEach((book, index) => {
     const card = document.createElement("article");
@@ -245,11 +271,51 @@ function renderBooks(books) {
     shelfGrid.append(card);
   });
 
-  shelfNote.textContent = "These books come from the librarian desk.";
+  shelfNote.textContent = noteText;
+}
+
+function renderShelf(standard) {
+  if (!standard) {
+    if (allBooks.length) {
+      renderBooks(
+        allBooks,
+        "These books come from the librarian desk. Pick your standard to see only your class."
+      );
+    } else {
+      shelfGrid.innerHTML = allSampleShelves.join("");
+      shelfNote.textContent =
+        "Showing the sample shelf. Pick your standard to see books for your class.";
+    }
+    return;
+  }
+
+  const mine = allBooks.filter((book) => book.standard === standard);
+  if (mine.length) {
+    renderBooks(mine, `Showing books for ${standard}.`);
+    return;
+  }
+
+  if (sampleShelves[standard]) {
+    shelfGrid.innerHTML = sampleShelves[standard].join("");
+    shelfNote.textContent =
+      `Showing sample books for ${standard}. Real books will appear here when the librarian adds them.`;
+    return;
+  }
+
+  const empty = document.createElement("p");
+  empty.className = "shelf-empty";
+  empty.textContent =
+    `No books for ${standard} yet. Send a request below and the librarian desk will add your book.`;
+  shelfGrid.innerHTML = "";
+  shelfGrid.append(empty);
+  shelfNote.textContent = "Books are added by the librarian desk.";
 }
 
 async function loadBooks() {
-  if (!db) return;
+  if (!db) {
+    renderShelf(chosenStandard);
+    return;
+  }
 
   const { data, error } = await db
     .from("books")
@@ -261,18 +327,38 @@ async function loadBooks() {
     shelfNote.textContent = "The shelf could not load right now.";
     return;
   }
-  if (data && data.length) renderBooks(data);
+  allBooks = data || [];
+  renderShelf(chosenStandard);
 }
 
+renderShelf(chosenStandard);
 loadBooks();
 
 /* ---------- Learn and play links ---------- */
 const studyGrid = document.getElementById("studyGrid");
 const gameGrid = document.getElementById("gameGrid");
 
+function hideLinkGroups() {
+  [studyGrid, gameGrid].forEach((grid) => {
+    if (grid) grid.hidden = true;
+  });
+  document.querySelectorAll("[data-link-title]").forEach((title) => {
+    title.hidden = true;
+  });
+}
+
 function renderLinks(links, standard) {
   const grids = { study: studyGrid, game: gameGrid };
   const groups = { study: [], game: [] };
+
+  if (!standard) {
+    hideLinkGroups();
+    if (linkStandardNote) {
+      linkStandardNote.textContent =
+        "Pick your standard at the top of the page to see study links and games for your class.";
+    }
+    return;
+  }
 
   links.forEach((link) => {
     const href = safeUrl(link.url);
@@ -282,6 +368,8 @@ function renderLinks(links, standard) {
     if (linkStandard && linkStandard !== standard) return;
     groups[link.category].push({ ...link, href });
   });
+
+  updateLinkHeadings();
 
   Object.entries(grids).forEach(([category, grid]) => {
     if (!grid) return;
@@ -313,27 +401,55 @@ function renderLinks(links, standard) {
     grid.hidden = empty;
     if (title) title.hidden = empty;
   });
+
+  if (linkStandardNote) {
+    if (groups.study.length || groups.game.length) {
+      linkStandardNote.textContent =
+        `Showing links for ${standard}. Games are optional: take a short break if you want one.`;
+    } else {
+      linkStandardNote.textContent =
+        `No links for ${standard} yet. The librarian can add them from the desk.`;
+    }
+  }
 }
 
 async function loadLinks() {
-  if (!db) return;
+  if (!db) {
+    renderLinks([], chosenStandard);
+    return;
+  }
 
   const { data, error } = await db
     .from("links")
     .select("id, title, url, tag, description, category, standard")
     .order("created_at", { ascending: true });
 
-  /* If the table is not ready, the cards written in the page stay. */
-  if (error || !data) return;
+  if (error || !data) {
+    /* If the table is not ready, the sample cards in the page stay for Standard 6 only. */
+    if (chosenStandard === "Standard 6") {
+      [studyGrid, gameGrid].forEach((grid) => {
+        if (grid) grid.hidden = false;
+      });
+      document.querySelectorAll("[data-link-title]").forEach((title) => {
+        title.hidden = false;
+      });
+      updateLinkHeadings();
+      if (linkStandardNote) {
+        linkStandardNote.textContent =
+          "Links could not load right now. Showing sample links for Standard 6.";
+      }
+      return;
+    }
+    hideLinkGroups();
+    if (linkStandardNote) {
+      linkStandardNote.textContent = chosenStandard
+        ? "Links could not load right now. Please try again later."
+        : "Pick your standard at the top of the page to see study links and games for your class.";
+    }
+    return;
+  }
   allLinks = data;
-  renderLinks(allLinks, learnStandard ? learnStandard.value : "");
-}
-
-if (learnStandard) {
-  learnStandard.addEventListener("change", () => {
-    updateLinkHeadings();
-    renderLinks(allLinks, learnStandard.value);
-  });
+  renderLinks(allLinks, chosenStandard);
 }
 
 loadLinks();
@@ -427,5 +543,42 @@ form.addEventListener("submit", async (event) => {
   form.querySelectorAll(".error").forEach((box) => (box.textContent = ""));
   submitButton.disabled = false;
   submitButton.textContent = "Submit request";
+  /* The form reset clears the select; keep the class the student picked. */
+  if (formStandard && chosenStandard) formStandard.value = chosenStandard;
   showSuccess(name, standard, purpose, book, saved);
 });
+
+/* ---------- One standard picker for the whole page ---------- */
+function applyStandard(standard) {
+  chosenStandard = standard || "";
+  if (yourStandard && yourStandard.value !== chosenStandard) yourStandard.value = chosenStandard;
+  if (formStandard && chosenStandard && formStandard.value !== chosenStandard) {
+    formStandard.value = chosenStandard;
+  }
+  try {
+    if (chosenStandard) localStorage.setItem(STANDARD_KEY, chosenStandard);
+    else localStorage.removeItem(STANDARD_KEY);
+  } catch (error) {
+    /* ignore blocked storage */
+  }
+  if (standardBarNote) {
+    standardBarNote.textContent = chosenStandard
+      ? `Showing ${chosenStandard} only: books, request form and Learn & play.`
+      : "Pick your class once. The shelf, the request form and Learn & play will show only your class.";
+  }
+  renderShelf(chosenStandard);
+  renderLinks(allLinks, chosenStandard);
+}
+
+if (yourStandard) {
+  yourStandard.addEventListener("change", () => applyStandard(yourStandard.value));
+}
+
+if (formStandard) {
+  formStandard.addEventListener("change", () => {
+    if (formStandard.value) applyStandard(formStandard.value);
+  });
+}
+
+if (yourStandard) yourStandard.value = chosenStandard;
+applyStandard(chosenStandard);

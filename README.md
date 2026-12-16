@@ -16,7 +16,10 @@ mail. The librarian then adds the book to the shelf.
 - **The shelf** — books the librarian uploaded. They appear on the site at once.
 - **Librarian desk** — creator sign-in, the list of student requests, a Delete
   button for old or finished requests, a form to upload a book (PDF or EPUB),
-  every Learn & play link belongs to one standard (6 study links and 4 short
+  one **Your standard** picker in the header sets the whole page: the shelf shows
+  only books for that standard, the request form uses it, and Learn & play shows
+  only links for it. The choice is remembered on the device. Sample books exist
+  for Standards 6–12, so smaller classes see class content too. Every Learn & play link belongs to one standard (6 study links and 4 short
   games per standard), matched to that class, course and age. Standard 11, 12
   and the college years include links for degree courses such as Java, coding
   practice and data. The page shows only the links for the selected standard
