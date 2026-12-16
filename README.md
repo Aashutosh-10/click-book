@@ -62,8 +62,23 @@ mail. The librarian then adds the book to the shelf.
 | Mail on each request | Supabase database trigger → Resend |
 
 The pages talk to Supabase directly with the public anon key in `config.js`.
+On Render, the build command `node build_config.js --require-env` writes
+`config.js` from the `SUPABASE_URL` and `SUPABASE_ANON_KEY` Environment
+Variables. Locally, `config.js` keeps its fallback values so `python server.py`
+works with no build step.
 Row-level security keeps the student data: anyone can add a request, only the
 signed-in librarian can read requests and add books.
+
+## Render settings (Static Site)
+
+- **Build Command:** `node build_config.js --require-env`
+- **Publish Directory:** `.`
+- **Environment Variables:**
+  - `SUPABASE_URL` = your Supabase project URL
+  - `SUPABASE_ANON_KEY` = your Supabase anon (public) key
+  - `TURNSTILE_SITE_KEY` = optional; if not set, the key in `config.js` is kept
+
+The build fails with a clear message if the two Supabase variables are missing.
 
 ## Files
 
@@ -75,7 +90,8 @@ admin.css      Styles for the desk
 script.js      Form save, shelf load, page style switch
 admin.js       Sign-in, requests, delete request, upload, remove, add/delete links,
                backup ZIP download and restore
-config.js      Supabase URL and anon key
+config.js      Supabase URL and anon key (local fallback; rewritten on Render)
+build_config.js Writes config.js from Render Environment Variables at deploy time
 server.py      Small local server for preview (static files only)
 sql/schema.sql Database tables, rules and storage, for reference
 sql/links.sql  Learn and play table and starting links, for reference

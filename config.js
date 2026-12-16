@@ -1,4 +1,7 @@
-/* Click Book backend settings (Supabase). */
+/* Click Book backend settings.
+   These are the local fallback values for "python server.py".
+   On Render, build_config.js rewrites this file with SUPABASE_URL and
+   SUPABASE_ANON_KEY from Render Environment Variables during deployment. */
 window.CLICK_BOOK_CONFIG = {
   supabaseUrl: "https://qklexaaqenpwniysorpp.supabase.co",
   supabaseAnonKey:
