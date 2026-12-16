@@ -120,6 +120,7 @@
         <div class="field">
           <label for="bookFile">Book file (PDF or EPUB)</label>
           <input id="bookFile" type="file" accept=".pdf,.epub,application/pdf,application/epub+zip" />
+          <p class="admin-count">For a PDF, page 1 becomes a small cover image on the shelf. EPUB books get a book icon.</p>
         </div>
         <button class="btn btn-primary btn-wide" type="submit" id="bookSubmit">Add to shelf</button>
         <p class="error admin-error" id="bookError" role="alert"></p>
@@ -189,6 +190,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <script src="config.js"></script>
   <script src="admin.js"></script>
 </body>

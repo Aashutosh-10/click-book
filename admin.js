@@ -1,4 +1,11 @@
 const config = window.CLICK_BOOK_CONFIG || {};
+
+/* pdf.js turns page 1 of a PDF into a cover image. */
+if (window.pdfjsLib) {
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+}
+
 const setupAlert = document.getElementById("setupAlert");
 const loginPanel = document.getElementById("loginPanel");
 const deskPanel = document.getElementById("deskPanel");
@@ -137,7 +144,7 @@ requestsList.addEventListener("click", async (event) => {
 async function loadBooks() {
   const { data, error } = await db
     .from("books")
-    .select("id, title, standard, note, cover_color, file_url")
+    .select("id, title, standard, note, cover_color, file_url, cover_url")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -303,11 +310,16 @@ if (cleanStorageBtn) {
 
     try {
       const files = await listStorageFiles();
-      const { data: books, error } = await db.from("books").select("file_url");
+      const { data: books, error } = await db.from("books").select("file_url, cover_url");
       if (error) throw new Error(error.message);
 
       const usedPaths = new Set(
-        books.map((book) => storagePathFromUrl(book.file_url)).filter(Boolean)
+        books
+          .flatMap((book) => [
+            storagePathFromUrl(book.file_url),
+            storagePathFromUrl(book.cover_url),
+          ])
+          .filter(Boolean)
       );
       const unused = files.filter((file) => !usedPaths.has(file.name));
 
@@ -629,6 +641,7 @@ async function restoreBackup(file) {
         note: book.note ?? null,
         cover_color: book.cover_color || "cover-1",
         file_url: fileUrl,
+        cover_url: book.cover_url ?? null,
       };
       if (book.id) payload.id = book.id;
       if (book.created_at) payload.created_at = book.created_at;
@@ -808,6 +821,43 @@ linkAdminList.addEventListener("click", async (event) => {
 });
 
 /* ---------- Add a book ---------- */
+const COVER_MAX_WIDTH = 300;
+const COVER_QUALITY = 0.7;
+
+/* Page 1 of a PDF becomes a small WebP cover: max width 300px, quality 0.7. */
+async function makePdfCoverBlob(file) {
+  if (!window.pdfjsLib || typeof window.pdfjsLib.getDocument !== "function") {
+    throw new Error("The PDF tool did not load. Check your internet connection.");
+  }
+  const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  try {
+    const page = await pdf.getPage(1);
+    const base = page.getViewport({ scale: 1 });
+    const scale = Math.min(1, COVER_MAX_WIDTH / base.width);
+    const viewport = page.getViewport({ scale });
+
+    /* The canvas stays off-screen. It is never added to the page. */
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(viewport.width));
+    canvas.height = Math.max(1, Math.round(viewport.height));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("The browser could not draw the cover.");
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: context, viewport }).promise;
+
+    const blob = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/webp", COVER_QUALITY)
+    );
+    if (!blob || blob.type !== "image/webp") {
+      throw new Error("This browser cannot make WebP images.");
+    }
+    return blob;
+  } finally {
+    pdf.destroy();
+  }
+}
+
 bookForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   bookError.textContent = "";
@@ -827,6 +877,7 @@ bookForm.addEventListener("submit", async (event) => {
   bookSubmit.textContent = "Saving…";
 
   let fileUrl = null;
+  let coverUrl = null;
 
   if (file) {
     /* Stop before the free 1 GB of file space is full. */
@@ -848,11 +899,28 @@ bookForm.addEventListener("submit", async (event) => {
       return;
     }
 
+    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+
+    /* Make the cover from page 1. If it fails, the book still goes up. */
+    let coverBlob = null;
+    if (isPdf) {
+      try {
+        coverBlob = await makePdfCoverBlob(file);
+      } catch (error) {
+        console.warn("Cover image skipped:", error);
+      }
+    }
+
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
-    const path = `${Date.now()}-${safeName}`;
+    const stamp = Date.now();
+    const path = `${stamp}-${safeName}`;
     const { error: uploadError } = await db.storage
       .from("book-files")
-      .upload(path, file, { cacheControl: "3600", upsert: false });
+      .upload(path, file, {
+        cacheControl: "3600",
+        upsert: false,
+        contentType: file.type || (isPdf ? "application/pdf" : "application/epub+zip"),
+      });
 
     if (uploadError) {
       bookError.textContent = `Upload failed: ${uploadError.message}`;
@@ -863,6 +931,24 @@ bookForm.addEventListener("submit", async (event) => {
 
     const { data: publicUrl } = db.storage.from("book-files").getPublicUrl(path);
     fileUrl = publicUrl.publicUrl;
+
+    if (coverBlob) {
+      const coverPath = `${stamp}-cover.webp`;
+      const { error: coverUploadError } = await db.storage
+        .from("book-files")
+        .upload(coverPath, coverBlob, {
+          cacheControl: "3600",
+          upsert: false,
+          contentType: "image/webp",
+        });
+
+      if (coverUploadError) {
+        console.warn("Cover upload skipped:", coverUploadError.message);
+      } else {
+        const { data: coverData } = db.storage.from("book-files").getPublicUrl(coverPath);
+        coverUrl = coverData.publicUrl;
+      }
+    }
   }
 
   const { error } = await db.from("books").insert({
@@ -871,6 +957,7 @@ bookForm.addEventListener("submit", async (event) => {
     note: note || null,
     cover_color: cover,
     file_url: fileUrl,
+    cover_url: coverUrl,
   });
 
   bookSubmit.disabled = false;
@@ -894,7 +981,7 @@ bookAdminList.addEventListener("click", async (event) => {
   /* Remove the book file too, so the free space is not wasted. */
   const { data: book, error: readError } = await db
     .from("books")
-    .select("file_url")
+    .select("file_url, cover_url")
     .eq("id", button.dataset.delete)
     .maybeSingle();
 
@@ -904,9 +991,12 @@ bookAdminList.addEventListener("click", async (event) => {
     return;
   }
 
-  const filePath = storagePathFromUrl(book?.file_url);
-  if (filePath) {
-    const { error: fileError } = await db.storage.from("book-files").remove([filePath]);
+  const filePaths = [
+    storagePathFromUrl(book?.file_url),
+    storagePathFromUrl(book?.cover_url),
+  ].filter(Boolean);
+  if (filePaths.length) {
+    const { error: fileError } = await db.storage.from("book-files").remove(filePaths);
     if (fileError) {
       button.disabled = false;
       bookError.textContent =

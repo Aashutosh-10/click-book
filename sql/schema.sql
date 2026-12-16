@@ -39,8 +39,12 @@ create table if not exists public.books (
   note text,
   cover_color text not null default 'cover-1',
   file_url text,
+  -- Small WebP image from page 1 of a PDF book. Null for EPUB books.
+  cover_url text,
   created_at timestamptz not null default now()
 );
+
+alter table public.books add column if not exists cover_url text;
 
 -- Learn and play links: study sources and games shown on the site.
 create table if not exists public.links (
@@ -141,10 +145,10 @@ create policy "links_write_librarian"
   using (true)
   with check (true);
 
--- Storage bucket for book files (PDF, EPUB).
--- Limits: 50 MB per file, PDF or EPUB only.
+-- Storage bucket for book files (PDF, EPUB) and PDF cover images (WebP).
+-- Limits: 50 MB per file, PDF, EPUB or WebP only.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('book-files', 'book-files', true, 52428800, array['application/pdf', 'application/epub+zip'])
+values ('book-files', 'book-files', true, 52428800, array['application/pdf', 'application/epub+zip', 'image/webp'])
 on conflict (id) do update
   set file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
@@ -161,7 +165,7 @@ create policy "book_files_librarian_write"
   to authenticated
   with check (
     bucket_id = 'book-files'
-    and (metadata->>'mimetype') in ('application/pdf', 'application/epub+zip')
+    and (metadata->>'mimetype') in ('application/pdf', 'application/epub+zip', 'image/webp')
     and coalesce((metadata->>'size')::bigint, 0) <= 52428800
   );
 

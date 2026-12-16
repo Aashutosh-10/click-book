@@ -242,6 +242,29 @@ const allSampleShelves = Object.values(sampleShelves).flat();
 
 let allBooks = [];
 
+/* Fallback cover: a clean book icon for EPUB books, and for a missing or broken cover image. */
+function makeCoverFallback(book) {
+  const wrap = document.createElement("div");
+  wrap.className = "book-cover-fallback";
+
+  const icon = document.createElement("span");
+  icon.className = "book-cover-icon";
+  icon.setAttribute("aria-hidden", "true");
+  icon.innerHTML =
+    '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5Z"/>' +
+    '<path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/>' +
+    '<path d="M8.5 7.5h7M8.5 11h5"/></svg>';
+
+  const title = document.createElement("span");
+  title.textContent = book.title;
+  const standard = document.createElement("small");
+  standard.textContent = book.standard;
+
+  wrap.append(icon, title, standard);
+  return wrap;
+}
+
 function renderBooks(books, noteText) {
   shelfGrid.innerHTML = "";
   books.forEach((book, index) => {
@@ -250,11 +273,24 @@ function renderBooks(books, noteText) {
 
     const cover = document.createElement("div");
     cover.className = `book-cover ${coverClass(book, index)}`;
-    const title = document.createElement("span");
-    title.textContent = book.title;
-    const standard = document.createElement("small");
-    standard.textContent = book.standard;
-    cover.append(title, standard);
+    const coverUrl = book.cover_url ? safeUrl(book.cover_url) : null;
+
+    if (coverUrl) {
+      cover.classList.add("has-image");
+      const img = document.createElement("img");
+      img.className = "book-cover-img";
+      img.src = coverUrl;
+      img.alt = `Cover of ${book.title}`;
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.addEventListener("error", () => {
+        cover.classList.remove("has-image");
+        cover.replaceChildren(makeCoverFallback(book));
+      });
+      cover.append(img);
+    } else {
+      cover.append(makeCoverFallback(book));
+    }
 
     const heading = document.createElement("h3");
     heading.textContent = book.title;
@@ -358,7 +394,7 @@ async function loadBooks() {
 
   const { data, error } = await db
     .from("books")
-    .select("id, title, standard, note, cover_color, file_url")
+    .select("id, title, standard, note, cover_color, file_url, cover_url")
     .order("created_at", { ascending: false })
     .limit(12);
 
