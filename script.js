@@ -3,6 +3,8 @@ const success = document.getElementById("formSuccess");
 const successText = document.getElementById("successText");
 const shelfGrid = document.getElementById("shelfGrid");
 const shelfNote = document.getElementById("shelfNote");
+const shelfSearch = document.getElementById("shelfSearch");
+const shelfFilter = document.getElementById("shelfFilter");
 const submitButton = form.querySelector("button[type=submit]");
 const turnstileBox = document.getElementById("turnstileBox");
 const captchaError = form.querySelector('[data-error-for="captcha"]');
@@ -278,7 +280,7 @@ function renderBooks(books, noteText) {
   shelfNote.textContent = noteText;
 }
 
-function renderShelf(standard) {
+function renderShelfBase(standard) {
   if (!standard) {
     if (allBooks.length) {
       renderBooks(
@@ -315,6 +317,39 @@ function renderShelf(standard) {
   shelfNote.textContent = "Books are added by the librarian desk.";
 }
 
+/* Live search: hide book cards that do not match the title or subject. */
+function applyShelfSearch() {
+  const raw = shelfSearch ? shelfSearch.value.trim() : "";
+  const query = raw.toLowerCase();
+  const cards = [...shelfGrid.querySelectorAll(".book")];
+  let shown = 0;
+
+  cards.forEach((card) => {
+    const match = !query || card.textContent.toLowerCase().includes(query);
+    card.hidden = !match;
+    if (match) shown += 1;
+  });
+
+  let empty = document.getElementById("shelfNoResults");
+  if (query && cards.length && shown === 0) {
+    if (!empty) {
+      empty = document.createElement("p");
+      empty.id = "shelfNoResults";
+      empty.className = "shelf-empty";
+      empty.textContent = "No books found — request it above!";
+      shelfGrid.append(empty);
+    }
+    if (shelfNote) shelfNote.textContent = `No books match “${raw}”.`;
+  } else if (empty) {
+    empty.remove();
+  }
+}
+
+function renderShelf(standard) {
+  renderShelfBase(standard);
+  applyShelfSearch();
+}
+
 async function loadBooks() {
   if (!db) {
     renderShelf(chosenStandard);
@@ -331,8 +366,9 @@ async function loadBooks() {
     shelfNote.textContent = "The shelf could not load right now.";
     return;
   }
+
   allBooks = data || [];
-  renderShelf(chosenStandard);
+  renderShelf(shelfFilter ? shelfFilter.value : chosenStandard);
 }
 
 renderShelf(chosenStandard);
@@ -627,8 +663,20 @@ function applyStandard(standard) {
       ? `Showing ${chosenStandard} only: books, request form and Learn & play.`
       : "Pick your class once. The shelf, the request form and Learn & play will show only your class.";
   }
+  if (shelfFilter) shelfFilter.value = chosenStandard;
   renderShelf(chosenStandard);
   renderLinks(allLinks, chosenStandard);
+}
+
+if (shelfSearch) {
+  shelfSearch.addEventListener("input", applyShelfSearch);
+}
+
+if (shelfFilter) {
+  shelfFilter.addEventListener("change", () => {
+    if (shelfFilter.value) applyStandard(shelfFilter.value);
+    else renderShelf("");
+  });
 }
 
 if (yourStandard) {

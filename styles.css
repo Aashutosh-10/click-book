@@ -580,6 +580,61 @@ a { color: inherit; text-decoration: none; }
 .form-success p { margin: 0; color: var(--ink-soft); font-size: 0.92rem; max-width: 34ch; }
 
 /* ---------- Shelf ---------- */
+.shelf-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.4rem;
+  align-items: flex-end;
+  margin-bottom: 1.8rem;
+}
+
+.shelf-tool {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+
+.shelf-tool-search { flex: 2 1 300px; max-width: 460px; }
+
+.shelf-tool label {
+  display: block;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: 0.45rem;
+}
+
+.shelf-tool input,
+.shelf-tool select {
+  width: 100%;
+  font-family: var(--sans);
+  font-size: 0.95rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 0.75rem 0.9rem;
+  border-radius: 0;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  appearance: none;
+}
+
+.shelf-tool select {
+  background-image: linear-gradient(45deg, transparent 50%, var(--gold) 50%),
+                    linear-gradient(135deg, var(--gold) 50%, transparent 50%);
+  background-position: calc(100% - 18px) 52%, calc(100% - 13px) 52%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.shelf-tool input::placeholder { color: #9c9789; }
+
+.shelf-tool input:focus,
+.shelf-tool select:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(176, 141, 79, 0.12);
+}
+
 .shelf-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -663,11 +718,28 @@ a { color: inherit; text-decoration: none; }
 .shelf-empty {
   grid-column: 1 / -1;
   margin: 0;
-  padding: 1.4rem 1.6rem;
+  padding: 2rem 1.6rem;
+  text-align: center;
   border: 1px dashed var(--line);
+  background: var(--paper);
   color: var(--ink-soft);
-  font-size: 0.92rem;
+  font-size: 0.95rem;
 }
+
+body.theme-genz .shelf-tool input,
+body.theme-genz .shelf-tool select {
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+body.theme-alpha .shelf-tool input,
+body.theme-alpha .shelf-tool select {
+  border-radius: 16px;
+  border-width: 2px;
+}
+
+body.theme-alpha .shelf-empty { border-radius: 16px; }
 
 /* ---------- Learn and play ---------- */
 .link-group-title {
