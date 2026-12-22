@@ -214,6 +214,7 @@ a { color: inherit; text-decoration: none; }
 
 .site-nav a {
   color: var(--ink-soft);
+  white-space: nowrap;
   padding-bottom: 3px;
   border-bottom: 1px solid transparent;
   transition: color 0.2s, border-color 0.2s;

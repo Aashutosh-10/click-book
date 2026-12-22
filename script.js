@@ -584,7 +584,10 @@ async function updateLiveStats() {
     const booksStat = document.getElementById("stat-books-count");
     const reqStat = document.getElementById("stat-requests-count");
     if (booksStat && data.book_count !== null) booksStat.textContent = `${data.book_count}`;
-    if (reqStat && data.request_count !== null) reqStat.textContent = `${data.request_count}+`;
+    if (reqStat && data.request_count !== null) {
+      /* Show "0" without a plus when there are no requests yet. */
+      reqStat.textContent = data.request_count > 0 ? `${data.request_count}+` : "0";
+    }
   } catch (error) {
     /* keep the dash if the count fails */
   }
