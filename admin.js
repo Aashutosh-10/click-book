@@ -358,43 +358,48 @@ async function checkLinkHealth() {
   if (!db || !adminLinks.length) return;
   checkLinksBtn.disabled = true;
   linkHealth.clear();
-  const total = adminLinks.length;
-  for (let i = 0; i < total; i += 1) {
-    const link = adminLinks[i];
-    checkLinksBtn.textContent = `CHECKING ${i + 1}/${total}…`;
-    let healthy = false;
-    try {
-      if (!/^https?:\/\//i.test(link.url)) throw new Error("bad url");
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
-      await fetch(link.url, {
-        mode: "no-cors",
-        method: "GET",
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-      healthy = true;
-    } catch (error) {
-      healthy = false;
-    }
-    linkHealth.set(link.id, healthy);
-  }
-  renderAdminLinks();
-  const brokenLinks = adminLinks.filter((link) => linkHealth.get(link.id) === false);
-  checkLinksBtn.textContent = brokenLinks.length
-    ? `DONE — ${brokenLinks.length} BROKEN`
-    : "ALL LINKS OK";
-  checkLinksBtn.disabled = false;
-  window.alert(
-    brokenLinks.length
-      ? `Found ${brokenLinks.length} broken link(s):\n` +
-          brokenLinks.map((link) => link.url).join("\n")
-      : "All links are reachable!"
-  );
-  setTimeout(() => {
+  checkLinksBtn.textContent = "CHECKING...";
+  const resetButton = () => {
+    checkLinksBtn.disabled = false;
     checkLinksBtn.textContent = "CHECK LINKS";
-  }, 4000);
+  };
+
+  try {
+    const urls = adminLinks.map((link) => link.url).filter((url) => /^https?:\/\//i.test(url));
+    const { data, error } = await db.functions.invoke("check-links", {
+      body: { urls },
+    });
+
+    if (error || !data || !Array.isArray(data.results)) {
+      resetButton();
+      window.alert("Health check failed. Please try again.");
+      return;
+    }
+
+    const resultByUrl = new Map(data.results.map((item) => [item.url, Boolean(item.ok)]));
+    adminLinks.forEach((link) => {
+      if (resultByUrl.has(link.url)) linkHealth.set(link.id, resultByUrl.get(link.url));
+    });
+    renderAdminLinks();
+
+    const brokenLinks = adminLinks.filter((link) => linkHealth.get(link.id) === false);
+    checkLinksBtn.textContent = brokenLinks.length
+      ? `DONE — ${brokenLinks.length} BROKEN`
+      : "ALL LINKS OK";
+    checkLinksBtn.disabled = false;
+    window.alert(
+      brokenLinks.length
+        ? `Found ${brokenLinks.length} broken link(s):\n` +
+            brokenLinks.map((link) => link.url).join("\n")
+        : "All links are reachable!"
+    );
+    setTimeout(() => {
+      checkLinksBtn.textContent = "CHECK LINKS";
+    }, 4000);
+  } catch (error) {
+    resetButton();
+    window.alert(`Health check failed: ${error.message}`);
+  }
 }
 
 if (checkLinksBtn) checkLinksBtn.addEventListener("click", checkLinkHealth);
