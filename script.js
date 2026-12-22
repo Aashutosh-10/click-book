@@ -311,6 +311,13 @@ function renderBooks(books, noteText) {
       link.target = "_blank";
       link.rel = "noopener";
       link.textContent = "Open book";
+      if (/\.pdf(?:[?#]|$)/i.test(book.file_url)) {
+        link.addEventListener("click", (event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          openReader(book.title, book.file_url, link);
+        });
+      }
       card.append(link);
     }
 
@@ -782,6 +789,58 @@ if (formStandard) {
 
 if (yourStandard) yourStandard.value = chosenStandard;
 applyStandard(chosenStandard);
+
+/* ---------- Book reader modal (PDF) ---------- */
+const readerModal = document.getElementById("reader-modal");
+const readerTitle = document.getElementById("reader-title");
+const readerDownload = document.getElementById("reader-download");
+const readerIframe = document.getElementById("reader-iframe");
+const readerClose = document.getElementById("close-reader");
+let readerLastFocus = null;
+if (readerModal) readerModal.setAttribute("inert", "");
+
+function openReader(title, fileUrl, opener) {
+  if (!readerModal) return;
+  const url = safeUrl(fileUrl);
+  if (!url) {
+    window.open(fileUrl, "_blank", "noopener");
+    return;
+  }
+  readerLastFocus = opener || document.activeElement;
+  readerTitle.textContent = title || "Book Reader";
+  readerDownload.href = url;
+  readerIframe.src = url;
+  readerModal.classList.remove("hidden");
+  readerModal.removeAttribute("inert");
+  document.body.classList.add("reader-open");
+  setTimeout(() => readerClose && readerClose.focus(), 50);
+}
+
+function closeReader() {
+  if (!readerModal || readerModal.classList.contains("hidden")) return;
+  if (readerModal.contains(document.activeElement)) {
+    if (readerLastFocus && document.contains(readerLastFocus)) readerLastFocus.focus();
+    else document.activeElement.blur();
+  }
+  readerModal.classList.add("hidden");
+  readerModal.setAttribute("inert", "");
+  readerIframe.removeAttribute("src");
+  readerDownload.href = "#";
+  document.body.classList.remove("reader-open");
+  readerLastFocus = null;
+}
+
+if (readerClose) readerClose.addEventListener("click", closeReader);
+if (readerModal) {
+  readerModal.addEventListener("click", (event) => {
+    if (event.target === readerModal) closeReader();
+  });
+}
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && readerModal && !readerModal.classList.contains("hidden")) {
+    closeReader();
+  }
+});
 
 /* ---------- AI study companion drawer ---------- */
 const aiDrawer = document.getElementById("ai-tutor-drawer");

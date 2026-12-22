@@ -411,6 +411,20 @@
     </div>
   </footer>
 
+  <!-- Book reader modal -->
+  <div id="reader-modal" class="reader-modal hidden" role="dialog" aria-modal="true" aria-labelledby="reader-title" inert>
+    <div class="reader-topbar">
+      <strong id="reader-title">Book Reader</strong>
+      <div class="reader-actions">
+        <a id="reader-download" href="#" target="_blank" rel="noopener">Download PDF ↗</a>
+        <button id="close-reader" type="button" aria-label="Close Reader">✕</button>
+      </div>
+    </div>
+    <div class="reader-body">
+      <iframe id="reader-iframe" title="PDF Reader"></iframe>
+    </div>
+  </div>
+
   <!-- AI Study Companion Drawer -->
   <div id="ai-drawer-backdrop" class="ai-drawer-backdrop hidden" aria-hidden="true"></div>
   <aside id="ai-tutor-drawer" class="ai-drawer hidden" aria-hidden="true" inert aria-label="Click Book AI study helper">
