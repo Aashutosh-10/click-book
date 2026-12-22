@@ -944,3 +944,12 @@ document.querySelectorAll(".ai-chip").forEach((chip) => {
     sendAiQuestion(chip.dataset.prompt || chip.textContent);
   });
 });
+
+/* ---------- Offline service worker ---------- */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      /* offline mode is optional; the page still works without it */
+    });
+  });
+}
