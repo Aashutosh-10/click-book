@@ -1,7 +1,7 @@
 // Click Book AI study tutor.
 // The page calls this function with the book details and the student question.
-// AI keys stay here on the server. If GEMINI_API_KEY is set, Gemini is used.
-// If not, the function uses free keyless text services.
+// AI keys stay here on the server. GEMINI_API_KEY must be set in Supabase secrets.
+// If the key is missing or Gemini fails, the function tries free keyless services.
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -49,27 +49,28 @@ Deno.serve(async (req) => {
         .map((m: any) => ({ role: m.role, content: m.content.slice(0, 2000) }))
     : [];
 
-  const system = [
-    "You are Click Book AI, a friendly study helper for school students in India.",
-    `The student picked the book "${bookTitle}" (${standard}${subject ? ", " + subject : ""}).`,
-    "Answer in simple English unless the student asks for Hinglish or another language.",
-    "Keep answers short, clear and useful for exams. Use short lines and numbered steps.",
+  const systemPrompt = [
+    "You are Click Book AI, a friendly, concise Indian school & college tutor.",
+    `The student is studying "${bookTitle}" (${subject}) for ${standard}.`,
+    "Give clear, accurate, syllabus-aligned explanations, formulas, or practice questions.",
+    "Keep answers structured and easy to read on mobile.",
+    "Use simple English unless the student asks for Hinglish or another language.",
     "You may use **bold** for key words. Do not use HTML or tables.",
     "If you are not sure about a fact, say that clearly.",
   ].join(" ");
 
-  // 1) Gemini, if a key is set in Supabase secrets.
-  const geminiKey = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_API_KEY");
-  if (geminiKey) {
+  // 1) Gemini, using the GEMINI_API_KEY secret.
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  if (apiKey) {
     try {
       const model = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify({
-            systemInstruction: { parts: [{ text: system }] },
+            systemInstruction: { parts: [{ text: systemPrompt }] },
             contents: [...history, { role: "user", content: question }].map((m: any) => ({
               role: m.role === "assistant" ? "model" : "user",
               parts: [{ text: m.content }],
@@ -92,7 +93,11 @@ Deno.serve(async (req) => {
   }
 
   // 2) Free keyless text services, tried in order.
-  const messages = [{ role: "system", content: system }, ...history, { role: "user", content: question }];
+  const messages = [
+    { role: "system", content: systemPrompt },
+    ...history,
+    { role: "user", content: question },
+  ];
   const providers = [
     { url: "https://text.pollinations.ai/openai", body: { model: "openai-fast", messages } },
     { url: "https://api.apiaifree.com/v1/chat/completions", body: { messages } },
