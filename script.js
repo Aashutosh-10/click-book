@@ -749,7 +749,7 @@ const aiChatForm = document.getElementById("ai-chat-form");
 const aiUserInput = document.getElementById("ai-user-input");
 const aiClose = document.getElementById("close-ai-drawer");
 let aiBusy = false;
-let aiBook = { title: "", meta: "" };
+let aiBook = { title: "", meta: "", standard: "", subject: "" };
 let aiHistory = [];
 
 function makeAskAiButton() {
@@ -789,7 +789,15 @@ function addAiMessage(role, text, extraClass) {
 
 function openAiDrawer(bookTitle, bookMeta) {
   if (!aiDrawer) return;
-  aiBook = { title: bookTitle || "your book", meta: bookMeta || "Click Book shelf" };
+  const meta = bookMeta || "Click Book shelf";
+  /* Parse lines like "Standard 10 · Algebra and geometry". */
+  const match = meta.match(/^((?:Standard \d+)|(?:College — Year \d+))(?:\s*·\s*(.*))?$/);
+  aiBook = {
+    title: bookTitle || "your book",
+    meta,
+    standard: match ? match[1] : "",
+    subject: match && match[2] ? match[2] : "",
+  };
   aiBookTitle.textContent = aiBook.title;
   aiBookMeta.textContent = aiBook.meta;
   aiHistory = [];
@@ -835,44 +843,8 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-async function callAi(messages) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30000);
-
-  const providers = [
-    {
-      url: "https://text.pollinations.ai/openai",
-      body: { model: "openai-fast", messages },
-    },
-    {
-      url: "https://api.apiaifree.com/v1/chat/completions",
-      body: { messages },
-    },
-  ];
-
-  try {
-    for (const provider of providers) {
-      try {
-        const res = await fetch(provider.url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(provider.body),
-          signal: controller.signal,
-        });
-        if (!res.ok) continue;
-        const data = await res.json();
-        const content = data?.choices?.[0]?.message?.content;
-        if (content && content.trim()) return content.trim();
-      } catch (error) {
-        /* try the next provider */
-      }
-    }
-  } finally {
-    clearTimeout(timer);
-  }
-  throw new Error("AI unavailable");
-}
-
+/* The AI call goes through the Supabase Edge Function "study-tutor".
+   The AI key stays on the server and never reaches this page. */
 async function sendAiQuestion(question) {
   const text = question.trim();
   if (!text || aiBusy) return;
@@ -881,34 +853,31 @@ async function sendAiQuestion(question) {
   if (askButton) askButton.disabled = true;
 
   addAiMessage("user", text);
-  aiHistory.push({ role: "user", content: text });
   const pending = addAiMessage("bot", "Thinking…", "pending");
 
-  const system = [
-    "You are Click Book AI, a friendly study helper for school students in India.",
-    `The student picked the book "${aiBook.title}" (${aiBook.meta}).`,
-    "Answer in simple English unless the student asks for Hinglish or another language.",
-    "Keep answers short, clear and useful for exams. Use plain text with short lines and numbered steps.",
-    "Do not use HTML. If you are not sure about a fact, say that clearly.",
-  ].join(" ");
-
-  const payload = [
-    { role: "system", content: system },
-    ...aiHistory.slice(-8),
-  ];
-
   try {
-    const answer = await callAi(payload);
+    if (!db) throw new Error("Backend is not connected");
+    const { data, error } = await db.functions.invoke("study-tutor", {
+      body: {
+        bookTitle: aiBook.title,
+        subject: aiBook.subject,
+        standard: aiBook.standard || aiBook.meta,
+        question: text,
+        history: aiHistory.slice(-6),
+      },
+    });
+
+    if (error) throw error;
+    const reply = data && typeof data.reply === "string" ? data.reply.trim() : "";
+    if (!reply) throw new Error("Empty reply from the tutor");
+
     pending.remove();
-    addAiMessage("bot", answer);
-    aiHistory.push({ role: "assistant", content: answer });
+    addAiMessage("bot", reply);
+    aiHistory.push({ role: "user", content: text });
+    aiHistory.push({ role: "assistant", content: reply });
   } catch (error) {
     pending.remove();
-    addAiMessage(
-      "bot",
-      "Sorry, the AI could not answer now. Please wait a minute and try again.",
-      "error"
-    );
+    addAiMessage("bot", "AI tutor is currently offline. Try again in a moment!", "error");
   } finally {
     aiBusy = false;
     if (askButton) askButton.disabled = false;
