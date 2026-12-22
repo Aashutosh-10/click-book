@@ -311,7 +311,8 @@ function renderBooks(books, noteText) {
     heading.textContent = book.title;
 
     const note = document.createElement("p");
-    note.textContent = book.note || book.standard;
+    /* Show the class and the subject line, for example "Standard 10 · Geography". */
+    note.textContent = [book.standard, book.note].filter(Boolean).join(" · ");
 
     card.append(cover, heading, note, makeAskAiButton());
 
