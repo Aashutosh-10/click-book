@@ -543,6 +543,25 @@ async function loadLinks() {
 
 loadLinks();
 
+/* ---------- Live hero stats ---------- */
+/* The counts come from the public_stats() database function.
+   It returns numbers only: anon users cannot read the requests table. */
+async function updateLiveStats() {
+  if (!db) return;
+  try {
+    const { data, error } = await db.rpc("public_stats");
+    if (error || !data) return;
+    const booksStat = document.getElementById("stat-books-count");
+    const reqStat = document.getElementById("stat-requests-count");
+    if (booksStat && data.book_count !== null) booksStat.textContent = `${data.book_count}`;
+    if (reqStat && data.request_count !== null) reqStat.textContent = `${data.request_count}+`;
+  } catch (error) {
+    /* keep the dash if the count fails */
+  }
+}
+
+updateLiveStats();
+
 /* ---------- Request form ---------- */
 const messages = {
   name: "Please write your full name.",

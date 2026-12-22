@@ -62,6 +62,22 @@ create table if not exists public.links (
   created_at timestamptz not null default now()
 );
 
+-- Public counts for the hero stats. Returns numbers only, never row data.
+create or replace function public.public_stats()
+returns json
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select json_build_object(
+    'book_count', (select count(*) from public.books),
+    'request_count', (select count(*) from public.requests)
+  );
+$$;
+revoke all on function public.public_stats() from public;
+grant execute on function public.public_stats() to anon, authenticated;
+
 alter table public.requests enable row level security;
 alter table public.books enable row level security;
 alter table public.links enable row level security;
