@@ -831,11 +831,19 @@ body.theme-alpha .shelf-empty { border-radius: 16px; }
   box-shadow: 0 16px 26px -22px rgba(22, 40, 31, 0.7);
 }
 
-.link-tag {
-  font-size: 0.6rem;
-  letter-spacing: 0.18em;
+/* High-contrast label on Study & Game cards */
+.link-card .link-tag {
+  align-self: flex-start;
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #e0e7ff;
+  color: #1e1b4b;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--gold);
 }
 
 .link-card strong {
@@ -858,10 +866,11 @@ body.theme-alpha .shelf-empty { border-radius: 16px; }
   font-size: 0.62rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--green);
+  color: #4338ca;
+  font-weight: 700;
 }
 
-.link-card:hover::after { color: var(--gold); }
+.link-card:hover::after { color: #312e81; }
 
 body.theme-genz .link-card {
   border: 2px solid #141414;
@@ -1606,10 +1615,11 @@ body.theme-futuristic .link-card:hover {
   border-color: rgba(6, 182, 212, 0.6);
   box-shadow: 0 16px 40px rgba(6, 182, 212, 0.18);
 }
-body.theme-futuristic .link-tag { color: #22d3ee; }
+body.theme-futuristic .link-tag { color: #1e1b4b; }
 body.theme-futuristic .link-card strong { color: #f8fafc; }
 body.theme-futuristic .link-card span:last-child { color: #94a3b8; }
-body.theme-futuristic .link-card::after { color: #22d3ee; }
+body.theme-futuristic .link-card::after { color: #4338ca; }
+body.theme-futuristic .link-card:hover::after { color: #312e81; }
 body.theme-futuristic .link-card:hover::after { color: #ffffff; }
 body.theme-futuristic .link-note { color: #94a3b8; }
 
