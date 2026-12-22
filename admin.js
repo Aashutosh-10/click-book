@@ -17,6 +17,17 @@ const bookAdminList = document.getElementById("bookAdminList");
 const bookForm = document.getElementById("bookForm");
 const bookError = document.getElementById("bookError");
 const bookSubmit = document.getElementById("bookSubmit");
+const bookFileInput = document.getElementById("book-file");
+const batchProgress = document.getElementById("batch-upload-progress");
+const statPendingReqs = document.getElementById("stat-pending-reqs");
+const statTotalBooks = document.getElementById("stat-total-books");
+const statTotalLinks = document.getElementById("stat-total-links");
+const statStorageTop = document.getElementById("stat-storage-top");
+const adminBooksSearch = document.getElementById("admin-books-search");
+const adminBooksStd = document.getElementById("admin-books-std");
+const adminLinksSearch = document.getElementById("admin-links-search");
+const adminLinksStd = document.getElementById("admin-links-std");
+const checkLinksBtn = document.getElementById("check-links-btn");
 const deskEmail = document.getElementById("deskEmail");
 const backupBtn = document.getElementById("backupBtn");
 const backupStatus = document.getElementById("backupStatus");
@@ -81,6 +92,29 @@ function formatDate(value) {
 }
 
 /* ---------- Desk data ---------- */
+let adminBooks = [];
+let adminLinks = [];
+const linkHealth = new Map();
+
+/* Keep the quick stats bar in sync with the desk lists. */
+async function refreshStatsBar() {
+  if (statTotalBooks) statTotalBooks.textContent = String(adminBooks.length);
+  if (statTotalLinks) {
+    const games = adminLinks.filter((link) => link.category === "game").length;
+    statTotalLinks.textContent = `${adminLinks.length - games} / ${games}`;
+  }
+  if (!db || !statPendingReqs) return;
+  try {
+    const { count, error } = await db
+      .from("requests")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "new");
+    if (!error) statPendingReqs.textContent = String(count || 0);
+  } catch (error) {
+    /* keep the old number */
+  }
+}
+
 async function loadRequests() {
   const { data, error } = await db
     .from("requests")
@@ -90,8 +124,11 @@ async function loadRequests() {
 
   if (error) {
     requestsList.innerHTML = `<p class="admin-empty">Could not load requests: ${escapeHtml(error.message)}</p>`;
+    await refreshStatsBar();
     return;
   }
+
+  await refreshStatsBar();
 
   if (!data.length) {
     requestsList.innerHTML = '<p class="admin-empty">No requests yet.</p>';
@@ -153,23 +190,28 @@ requestsList.addEventListener("click", async (event) => {
   await loadRequests();
 });
 
-async function loadBooks() {
-  const { data, error } = await db
-    .from("books")
-    .select("id, title, standard, note, cover_color, file_url, cover_url")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    bookAdminList.innerHTML = `<p class="admin-empty">Could not load books: ${escapeHtml(error.message)}</p>`;
-    return;
-  }
-
-  if (!data.length) {
+function renderAdminBooks() {
+  if (!adminBooks.length) {
     bookAdminList.innerHTML = '<p class="admin-empty">No books added yet.</p>';
     return;
   }
 
-  bookAdminList.innerHTML = data
+  const query = (adminBooksSearch ? adminBooksSearch.value : "").trim().toLowerCase();
+  const standard = adminBooksStd ? adminBooksStd.value : "";
+  const rows = adminBooks.filter((book) => {
+    if (standard && book.standard !== standard) return false;
+    if (!query) return true;
+    return [book.title, book.note, book.tags].some((value) =>
+      String(value || "").toLowerCase().includes(query)
+    );
+  });
+
+  if (!rows.length) {
+    bookAdminList.innerHTML = '<p class="admin-empty">No books match this search.</p>';
+    return;
+  }
+
+  bookAdminList.innerHTML = rows
     .map(
       (book) => `<div class="book-admin-row" data-id="${book.id}">
         <span class="swatch ${escapeHtml(book.cover_color || "cover-1")}"></span>
@@ -184,31 +226,62 @@ async function loadBooks() {
     .join("");
 }
 
-async function loadLinks() {
+async function loadBooks() {
   const { data, error } = await db
-    .from("links")
-    .select("id, title, url, tag, description, category, standard")
+    .from("books")
+    .select("id, title, standard, note, cover_color, file_url, cover_url, tags")
     .order("created_at", { ascending: false });
 
   if (error) {
-    linkAdminList.innerHTML = `<p class="admin-empty">Could not load links: ${escapeHtml(error.message)}</p>`;
+    adminBooks = [];
+    bookAdminList.innerHTML = `<p class="admin-empty">Could not load books: ${escapeHtml(error.message)}</p>`;
+    await refreshStatsBar();
     return;
   }
 
-  if (!data.length) {
+  adminBooks = data || [];
+  renderAdminBooks();
+  await refreshStatsBar();
+}
+
+function renderAdminLinks() {
+  if (!adminLinks.length) {
     linkAdminList.innerHTML = '<p class="admin-empty">No links added yet.</p>';
     return;
   }
 
-  linkAdminList.innerHTML = data
+  const query = (adminLinksSearch ? adminLinksSearch.value : "").trim().toLowerCase();
+  const standard = adminLinksStd ? adminLinksStd.value : "";
+  const rows = adminLinks.filter((link) => {
+    if (standard && link.standard !== standard) return false;
+    if (!query) return true;
+    return [link.title, link.url, link.tag, link.description, link.category].some((value) =>
+      String(value || "").toLowerCase().includes(query)
+    );
+  });
+
+  if (!rows.length) {
+    linkAdminList.innerHTML = '<p class="admin-empty">No links match this search.</p>';
+    return;
+  }
+
+  linkAdminList.innerHTML = rows
     .map((link) => {
       const href = /^https?:\/\//i.test(link.url) ? escapeHtml(link.url) : "#";
+      const health = linkHealth.get(link.id);
+      const healthTag =
+        health === true
+          ? '<span class="health-tag ok">OK</span>'
+          : health === false
+            ? '<span class="health-tag bad">Broken</span>'
+            : "";
       return `<div class="book-admin-row">
         <span class="link-type">${link.category === "game" ? "Game" : "Study"}</span>
         <div class="book-admin-text">
           <strong>${escapeHtml(link.title)}</strong>
           <span>${escapeHtml(link.url)}${link.tag ? " · " + escapeHtml(link.tag) : ""}${link.standard ? " · " + escapeHtml(link.standard) : ""}</span>
         </div>
+        ${healthTag}
         <a href="${href}" target="_blank" rel="noopener noreferrer">Open</a>
         <button type="button" class="link-button" data-delete-link="${escapeHtml(link.id)}">Delete</button>
       </div>`;
@@ -216,12 +289,75 @@ async function loadLinks() {
     .join("");
 }
 
+async function loadLinks() {
+  const { data, error } = await db
+    .from("links")
+    .select("id, title, url, tag, description, category, standard")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    adminLinks = [];
+    linkAdminList.innerHTML = `<p class="admin-empty">Could not load links: ${escapeHtml(error.message)}</p>`;
+    await refreshStatsBar();
+    return;
+  }
+
+  adminLinks = data || [];
+  renderAdminLinks();
+  await refreshStatsBar();
+}
+
+if (adminBooksSearch) adminBooksSearch.addEventListener("input", renderAdminBooks);
+if (adminBooksStd) adminBooksStd.addEventListener("change", renderAdminBooks);
+if (adminLinksSearch) adminLinksSearch.addEventListener("input", renderAdminLinks);
+if (adminLinksStd) adminLinksStd.addEventListener("change", renderAdminLinks);
+
+/* Check each link from the browser. no-cors gives no status, but a network
+   error still marks the link as broken. */
+async function checkLinkHealth() {
+  if (!db || !adminLinks.length) return;
+  checkLinksBtn.disabled = true;
+  linkHealth.clear();
+  const total = adminLinks.length;
+  for (let i = 0; i < total; i += 1) {
+    const link = adminLinks[i];
+    checkLinksBtn.textContent = `CHECKING ${i + 1}/${total}…`;
+    let healthy = false;
+    try {
+      if (!/^https?:\/\//i.test(link.url)) throw new Error("bad url");
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      await fetch(link.url, {
+        mode: "no-cors",
+        method: "GET",
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      healthy = true;
+    } catch (error) {
+      healthy = false;
+    }
+    linkHealth.set(link.id, healthy);
+  }
+  renderAdminLinks();
+  const broken = adminLinks.filter((link) => linkHealth.get(link.id) === false).length;
+  checkLinksBtn.textContent = broken ? `DONE — ${broken} BROKEN` : "ALL LINKS OK";
+  checkLinksBtn.disabled = false;
+  setTimeout(() => {
+    checkLinksBtn.textContent = "CHECK LINKS";
+  }, 4000);
+}
+
+if (checkLinksBtn) checkLinksBtn.addEventListener("click", checkLinkHealth);
+
 async function openDesk(session) {
   loginPanel.hidden = true;
   deskPanel.hidden = false;
   logoutBtn.hidden = false;
   deskEmail.textContent = session.user.email;
   await Promise.all([loadRequests(), loadBooks(), loadLinks(), refreshStorageUsage()]);
+  refreshStatsBar();
 }
 
 function closeDesk() {
@@ -305,6 +441,7 @@ async function refreshStorageUsage() {
       `${files.length} file${files.length === 1 ? "" : "s"}.` +
       (used >= STORAGE_SAFE_BYTES ? " Space is almost full. Remove old books or clean unused files." : "");
     storageUsage.classList.toggle("storage-warn", used >= STORAGE_SAFE_BYTES);
+    if (statStorageTop) statStorageTop.textContent = `${formatBytes(used)} / 1 GB`;
   } catch (error) {
     storageUsage.textContent = `Could not read storage use: ${error.message}`;
   }
@@ -904,33 +1041,18 @@ async function generateBookTags(title, standard) {
   }
 }
 
-bookForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  bookError.textContent = "";
+function titleFromFileName(name) {
+  return (
+    String(name || "Untitled")
+      .replace(/\.[^.]+$/, "")
+      .replace(/[_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim() || "Untitled"
+  );
+}
 
-  const title = document.getElementById("bookTitle").value.trim();
-  const standard = document.getElementById("bookStandard").value;
-  const note = document.getElementById("bookNote").value.trim();
-  const tagsField = document.getElementById("bookTags");
-  let tags = tagsField ? tagsField.value.trim() : "";
-  const cover = document.getElementById("bookCover").value;
-  const file = document.getElementById("bookFile").files[0];
-
-  if (!title || !standard) {
-    bookError.textContent = "Please add a title and a standard.";
-    return;
-  }
-
-  bookSubmit.disabled = true;
-  bookSubmit.textContent = "Saving…";
-
-  /* Tags are optional. If the librarian left the box empty, the AI makes them. */
-  if (!tags) {
-    bookSubmit.textContent = "Making tags…";
-    tags = await generateBookTags(title, standard);
-    bookSubmit.textContent = "Saving…";
-  }
-
+/* Upload and save one book. Returns an error text, or empty string on success. */
+async function uploadOneBook({ title, standard, note, tags, cover, file }) {
   let fileUrl = null;
   let coverUrl = null;
 
@@ -940,18 +1062,13 @@ bookForm.addEventListener("submit", async (event) => {
       const files = await listStorageFiles();
       const used = files.reduce((sum, item) => sum + (item.metadata?.size || 0), 0);
       if (used + file.size > STORAGE_SAFE_BYTES) {
-        bookError.textContent =
+        return (
           `Not enough free space. The book files use ${formatBytes(used)} of 1 GB. ` +
-          "Remove old books or press Clean unused files, then try again.";
-        bookSubmit.disabled = false;
-        bookSubmit.textContent = "Add to shelf";
-        return;
+          "Remove old books or press Clean unused files, then try again."
+        );
       }
     } catch (error) {
-      bookError.textContent = `Could not check the free space: ${error.message}`;
-      bookSubmit.disabled = false;
-      bookSubmit.textContent = "Add to shelf";
-      return;
+      return `Could not check the free space: ${error.message}`;
     }
 
     const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
@@ -977,12 +1094,7 @@ bookForm.addEventListener("submit", async (event) => {
         contentType: file.type || (isPdf ? "application/pdf" : "application/epub+zip"),
       });
 
-    if (uploadError) {
-      bookError.textContent = `Upload failed: ${uploadError.message}`;
-      bookSubmit.disabled = false;
-      bookSubmit.textContent = "Add to shelf";
-      return;
-    }
+    if (uploadError) return `Upload failed for ${file.name}: ${uploadError.message}`;
 
     const { data: publicUrl } = db.storage.from("book-files").getPublicUrl(path);
     fileUrl = publicUrl.publicUrl;
@@ -1016,15 +1128,73 @@ bookForm.addEventListener("submit", async (event) => {
     tags: tags || null,
   });
 
-  bookSubmit.disabled = false;
-  bookSubmit.textContent = "Add to shelf";
+  return error ? `Could not save ${title}: ${error.message}` : "";
+}
 
-  if (error) {
-    bookError.textContent = `Could not save the book: ${error.message}`;
+bookForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  bookError.textContent = "";
+
+  const title = document.getElementById("bookTitle").value.trim();
+  const standard = document.getElementById("bookStandard").value;
+  const note = document.getElementById("bookNote").value.trim();
+  const tagsField = document.getElementById("bookTags");
+  const tagsInput = tagsField ? tagsField.value.trim() : "";
+  const cover = document.getElementById("bookCover").value;
+  const files = Array.from(bookFileInput.files || []);
+  const isBatch = files.length > 1;
+
+  if (!standard || (!isBatch && !title)) {
+    bookError.textContent = isBatch
+      ? "Please select a standard for the batch."
+      : "Please add a title and a standard.";
     return;
   }
 
-  bookForm.reset();
+  const jobs = files.length
+    ? files.map((file) => ({ file, title: isBatch ? titleFromFileName(file.name) : title }))
+    : [{ file: null, title }];
+
+  bookSubmit.disabled = true;
+  bookSubmit.textContent = isBatch ? `Uploading 1/${jobs.length}…` : "Saving…";
+  if (isBatch && batchProgress) batchProgress.classList.remove("hidden");
+
+  const failed = [];
+  for (let i = 0; i < jobs.length; i += 1) {
+    const job = jobs[i];
+    if (isBatch) {
+      if (batchProgress) batchProgress.textContent = `Uploading ${i + 1} of ${jobs.length}: ${job.title}`;
+      bookSubmit.textContent = `Uploading ${i + 1}/${jobs.length}…`;
+    }
+
+    /* Tags are optional. If the librarian left the box empty, the AI makes them. */
+    let tags = tagsInput;
+    if (!tags) {
+      bookSubmit.textContent = "Making tags…";
+      tags = await generateBookTags(job.title, standard);
+    }
+
+    const failedText = await uploadOneBook({
+      title: job.title,
+      standard,
+      note,
+      tags,
+      cover,
+      file: job.file,
+    });
+    if (failedText) failed.push(failedText);
+  }
+
+  bookSubmit.disabled = false;
+  bookSubmit.textContent = "Add to shelf";
+  if (batchProgress) batchProgress.classList.add("hidden");
+
+  if (failed.length) {
+    bookError.textContent = failed.join(" ");
+  } else {
+    bookForm.reset();
+  }
+
   await Promise.all([loadBooks(), refreshStorageUsage()]);
   notifyStatsChanged();
 });

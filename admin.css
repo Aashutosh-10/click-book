@@ -216,3 +216,77 @@
 }
 
 .link-button:hover { text-decoration: underline; }
+
+/* Quick stats bar */
+.admin-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.8rem;
+  margin: 1rem 0 1.8rem;
+}
+
+.stat-pill {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  padding: 0.8rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.stat-label {
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.stat-pill strong {
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  font-weight: 500;
+  color: var(--green-deep);
+}
+
+/* Desk filter bars */
+.admin-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.admin-filter-bar input[type="search"],
+.admin-filter-bar select {
+  font-family: var(--sans);
+  font-size: 0.84rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: inherit;
+}
+
+.admin-filter-bar input[type="search"] { flex: 1 1 220px; min-width: 0; }
+
+.batch-progress {
+  margin-top: 0.7rem;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  border: 1px dashed var(--line);
+  background: var(--paper);
+  padding: 0.6rem 0.8rem;
+}
+
+.batch-progress.hidden { display: none; }
+
+.health-tag {
+  flex: 0 0 auto;
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border: 1px solid var(--line);
+  padding: 0.15rem 0.45rem;
+}
+
+.health-tag.ok { color: #1e6b3a; border-color: #9cc9ad; }
+.health-tag.bad { color: #a8402f; border-color: #e0b1a8; }

@@ -64,6 +64,24 @@
     <!-- Desk -->
     <section class="admin-panel" id="deskPanel" hidden>
       <p class="eyebrow">Librarian desk</p>
+      <section class="admin-stats-bar" aria-label="Library overview">
+        <div class="stat-pill">
+          <span class="stat-label">PENDING REQUESTS</span>
+          <strong id="stat-pending-reqs">0</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">BOOKS ON SHELF</span>
+          <strong id="stat-total-books">0</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">STUDY / GAMES</span>
+          <strong id="stat-total-links">0 / 0</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">STORAGE USED</span>
+          <strong id="stat-storage-top">86.0 MB / 1 GB</strong>
+        </div>
+      </section>
       <h1>Student requests</h1>
       <p class="admin-lede" id="deskEmail"></p>
 
@@ -123,9 +141,10 @@
           </select>
         </div>
         <div class="field">
-          <label for="bookFile">Book file (PDF or EPUB)</label>
-          <input id="bookFile" type="file" accept=".pdf,.epub,application/pdf,application/epub+zip" />
-          <p class="admin-count">For a PDF, page 1 becomes a small cover image on the shelf. EPUB books get a book icon.</p>
+          <label for="book-file">Book file (PDF or EPUB)</label>
+          <input type="file" id="book-file" accept=".pdf,.epub,application/pdf,application/epub+zip" multiple />
+          <div id="batch-upload-progress" class="batch-progress hidden"></div>
+          <p class="admin-count">For a PDF, page 1 becomes a small cover image on the shelf. EPUB books get a book icon. Pick many files to add them in one batch; each file uses its own file name as the title.</p>
         </div>
         <button class="btn btn-primary btn-wide" type="submit" id="bookSubmit">Add to shelf</button>
         <p class="error admin-error" id="bookError" role="alert"></p>
@@ -137,6 +156,16 @@
       </div>
 
       <h2 class="admin-subhead">Books on the shelf</h2>
+      <div class="admin-filter-bar">
+        <input type="search" id="admin-books-search" placeholder="Search books by title, subject, or tags..." />
+        <select id="admin-books-std">
+          <option value="">All standards</option>
+          <option>Standard 6</option><option>Standard 7</option><option>Standard 8</option>
+          <option>Standard 9</option><option>Standard 10</option><option>Standard 11</option>
+          <option>Standard 12</option><option>College — Year 1</option>
+          <option>College — Year 2</option><option>College — Year 3</option>
+        </select>
+      </div>
       <div class="book-admin-list" id="bookAdminList"></div>
 
       <hr class="admin-rule" />
@@ -189,6 +218,17 @@
       </form>
 
       <h2 class="admin-subhead">Links and games on the site</h2>
+      <div class="admin-filter-bar">
+        <input type="search" id="admin-links-search" placeholder="Search links or games..." />
+        <select id="admin-links-std">
+          <option value="">All standards</option>
+          <option>Standard 6</option><option>Standard 7</option><option>Standard 8</option>
+          <option>Standard 9</option><option>Standard 10</option><option>Standard 11</option>
+          <option>Standard 12</option><option>College — Year 1</option>
+          <option>College — Year 2</option><option>College — Year 3</option>
+        </select>
+        <button type="button" id="check-links-btn">CHECK LINKS</button>
+      </div>
       <div class="book-admin-list" id="linkAdminList"></div>
     </section>
   </main>
