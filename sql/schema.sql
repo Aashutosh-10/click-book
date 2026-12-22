@@ -32,6 +32,15 @@ alter table public.requests drop constraint if exists requests_status_check;
 alter table public.requests add constraint requests_status_check
   check (char_length(status) between 1 and 20);
 
+-- Extra cap against oversized spam payloads.
+alter table public.requests drop constraint if exists chk_request_lengths;
+alter table public.requests add constraint chk_request_lengths
+  check (
+    char_length(name) <= 100
+    and char_length(coalesce(purpose, '')) <= 200
+    and char_length(coalesce(book_title, '')) <= 200
+  );
+
 create table if not exists public.books (
   id uuid primary key default gen_random_uuid(),
   title text not null,
@@ -47,7 +56,24 @@ create table if not exists public.books (
 );
 
 alter table public.books add column if not exists cover_url text;
-alter table public.books add column if not exists tags text;
+alter table public.books add column if not exists tags text default '';
+
+-- Full-text index used for topic search over title, note and tags.
+create index if not exists idx_books_tags_gin
+  on public.books using gin (to_tsvector('english', coalesce(title, '') || ' ' || coalesce(note, '') || ' ' || coalesce(tags, '')));
+
+-- AI usage log for simple rate limiting in the study-tutor Edge Function.
+-- Only service_role (Edge Function) can insert or read rows.
+create table if not exists public.ai_usage_logs (
+  id uuid default gen_random_uuid() primary key,
+  client_ip text not null,
+  created_at timestamptz default now()
+);
+
+create index if not exists idx_ai_usage_ip_time
+  on public.ai_usage_logs (client_ip, created_at desc);
+
+alter table public.ai_usage_logs enable row level security;
 
 -- Learn and play links: study sources and games shown on the site.
 create table if not exists public.links (
