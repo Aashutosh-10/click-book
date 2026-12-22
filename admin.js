@@ -244,6 +244,14 @@ async function loadBooks() {
   await refreshStatsBar();
 }
 
+/* Standards a link covers. An empty list means all standards. */
+function linkStandards(link) {
+  if (Array.isArray(link && link.standards) && link.standards.length) {
+    return link.standards.filter(Boolean);
+  }
+  return link && link.standard ? [link.standard] : [];
+}
+
 function renderAdminLinks() {
   if (!adminLinks.length) {
     linkAdminList.innerHTML = '<p class="admin-empty">No links added yet.</p>';
@@ -253,7 +261,8 @@ function renderAdminLinks() {
   const query = (adminLinksSearch ? adminLinksSearch.value : "").trim().toLowerCase();
   const standard = adminLinksStd ? adminLinksStd.value : "";
   const rows = adminLinks.filter((link) => {
-    if (standard && link.standard !== standard) return false;
+    const standards = linkStandards(link);
+    if (standard && standards.length && !standards.includes(standard)) return false;
     if (!query) return true;
     return [link.title, link.url, link.tag, link.description, link.category].some((value) =>
       String(value || "").toLowerCase().includes(query)
@@ -268,6 +277,8 @@ function renderAdminLinks() {
   linkAdminList.innerHTML = rows
     .map((link) => {
       const href = /^https?:\/\//i.test(link.url) ? escapeHtml(link.url) : "#";
+      const standards = linkStandards(link);
+      const standardsText = standards.length ? standards.join(", ") : "All standards";
       const health = linkHealth.get(link.id);
       const healthTag =
         health === true
@@ -279,7 +290,7 @@ function renderAdminLinks() {
         <span class="link-type">${link.category === "game" ? "Game" : "Study"}</span>
         <div class="book-admin-text">
           <strong>${escapeHtml(link.title)}</strong>
-          <span>${escapeHtml(link.url)}${link.tag ? " · " + escapeHtml(link.tag) : ""}${link.standard ? " · " + escapeHtml(link.standard) : ""}</span>
+          <span>${escapeHtml(link.url)}${link.tag ? " · " + escapeHtml(link.tag) : ""} · ${escapeHtml(standardsText)}</span>
         </div>
         ${healthTag}
         <a href="${href}" target="_blank" rel="noopener noreferrer">Open</a>
@@ -292,7 +303,7 @@ function renderAdminLinks() {
 async function loadLinks() {
   const { data, error } = await db
     .from("links")
-    .select("id, title, url, tag, description, category, standard")
+    .select("id, title, url, tag, description, category, standard, standards")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -666,8 +677,10 @@ function bookKey(row) {
 
 function linkKey(row) {
   const url = String(row.url ?? "").trim().toLowerCase();
-  const standard = String(row.standard ?? "").trim().toLowerCase();
-  return `${url}|${standard}`;
+  const standards = linkStandards(row)
+    .map((item) => String(item).trim().toLowerCase())
+    .sort();
+  return `${url}|${standards.join(",")}`;
 }
 
 async function uploadRestoredFile(blob, originalName, index) {
@@ -809,7 +822,7 @@ async function restoreBackup(file) {
 
     /* Links: add missing rows. */
     backupStatus.textContent = "Checking links…";
-    const existingLinks = await db.from("links").select("id, url, standard");
+    const existingLinks = await db.from("links").select("id, url, standard, standards");
     if (existingLinks.error) {
       throw new Error(`could not read links (${existingLinks.error.message})`);
     }
@@ -827,13 +840,15 @@ async function restoreBackup(file) {
         continue;
       }
 
+      const linkStandardList = linkStandards(link);
       const payload = {
         title: link.title,
         url: link.url,
         tag: link.tag ?? null,
         description: link.description ?? null,
         category: link.category === "game" ? "game" : "study",
-        standard: link.standard ?? null,
+        standard: linkStandardList[0] ?? null,
+        standards: linkStandardList,
       };
       if (link.id) payload.id = link.id;
       if (link.created_at) payload.created_at = link.created_at;
@@ -906,7 +921,9 @@ linkForm.addEventListener("submit", async (event) => {
   const tag = document.getElementById("linkTag").value.trim();
   const description = document.getElementById("linkDescription").value.trim();
   const category = document.getElementById("linkCategory").value;
-  const standard = linkStandard ? linkStandard.value : "";
+  const standards = linkStandard
+    ? Array.from(linkStandard.selectedOptions).map((option) => option.value).filter(Boolean)
+    : [];
 
   if (!title || !url) {
     linkError.textContent = "Please add a name and a link.";
@@ -935,7 +952,8 @@ linkForm.addEventListener("submit", async (event) => {
     tag: tag || null,
     description: description || null,
     category,
-    standard: standard || null,
+    standard: standards[0] || null,
+    standards,
   });
 
   linkSubmit.disabled = false;
@@ -1160,6 +1178,7 @@ bookForm.addEventListener("submit", async (event) => {
   if (isBatch && batchProgress) batchProgress.classList.remove("hidden");
 
   const failed = [];
+  const failedJobs = [];
   for (let i = 0; i < jobs.length; i += 1) {
     const job = jobs[i];
     if (isBatch) {
@@ -1182,7 +1201,10 @@ bookForm.addEventListener("submit", async (event) => {
       cover,
       file: job.file,
     });
-    if (failedText) failed.push(failedText);
+    if (failedText) {
+      failed.push(failedText);
+      failedJobs.push(job);
+    }
   }
 
   bookSubmit.disabled = false;
@@ -1191,6 +1213,16 @@ bookForm.addEventListener("submit", async (event) => {
 
   if (failed.length) {
     bookError.textContent = failed.join(" ");
+    /* Keep only the failed files, so a retry does not add the saved books again. */
+    const keepFiles = failedJobs.filter((job) => job.file).map((job) => job.file);
+    if (keepFiles.length && typeof DataTransfer === "function") {
+      const transfer = new DataTransfer();
+      keepFiles.forEach((file) => transfer.items.add(file));
+      bookFileInput.files = transfer.files;
+      if (failedJobs.length === 1) {
+        document.getElementById("bookTitle").value = failedJobs[0].title;
+      }
+    }
   } else {
     bookForm.reset();
   }

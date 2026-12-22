@@ -16,11 +16,20 @@ create table if not exists public.links (
   description text,
   category text not null default 'study' check (category in ('study', 'game')),
   standard text,
+  -- Standards the link covers. Empty array means every standard.
+  standards text[] default '{}',
   created_at timestamptz not null default now()
 );
 
 -- Standard the link is for: Standard 6 .. Standard 12, College — Year 1 .. 3.
 alter table public.links add column if not exists standard text;
+
+-- Allow a link to cover multiple standards in one row.
+alter table public.links add column if not exists standards text[] default '{}';
+update public.links
+set standards = array[standard]
+where (standards is null or array_length(standards, 1) is null)
+  and standard is not null;
 
 alter table public.links enable row level security;
 

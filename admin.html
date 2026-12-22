@@ -171,7 +171,7 @@
       <hr class="admin-rule" />
 
       <h2>Add a link or game</h2>
-      <p class="admin-lede">Add a study site, a learning source or a new game for a standard. It appears in “Learn and play” on the site at once.</p>
+      <p class="admin-lede">Add a study site, a learning source or a new game for one or more standards. It appears in “Learn and play” on the site at once.</p>
 
       <form id="linkForm" class="card form admin-book-form">
         <div class="field">
@@ -191,9 +191,8 @@
           <input id="linkDescription" type="text" placeholder="What will the student find here?" />
         </div>
         <div class="field">
-          <label for="linkStandard">Standard</label>
-          <select id="linkStandard">
-            <option value="">All standards</option>
+          <label for="linkStandard">Standards <span class="optional">(pick one or more, or none for all standards)</span></label>
+          <select id="linkStandard" multiple size="6">
             <option>Standard 6</option>
             <option>Standard 7</option>
             <option>Standard 8</option>

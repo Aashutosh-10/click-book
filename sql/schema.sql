@@ -83,10 +83,19 @@ create table if not exists public.links (
   tag text,
   description text,
   category text not null default 'study' check (category in ('study', 'game')),
-  -- Standard the link is for. Null means every standard.
+  -- Old single standard column. Kept for older backups and readers.
   standard text,
+  -- Standards the link covers. Empty array means every standard.
+  standards text[] default '{}',
   created_at timestamptz not null default now()
 );
+
+-- Allow a link to cover multiple standards in one row.
+alter table public.links add column if not exists standards text[] default '{}';
+update public.links
+set standards = array[standard]
+where (standards is null or array_length(standards, 1) is null)
+  and standard is not null;
 
 -- Public counts for the hero stats. Returns numbers only, never row data.
 create or replace function public.public_stats()

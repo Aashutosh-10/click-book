@@ -459,9 +459,14 @@ function renderLinks(links, standard) {
   links.forEach((link) => {
     const href = safeUrl(link.url);
     if (!href || !groups[link.category]) return;
-    /* Links with no standard are for every standard. */
-    const linkStandard = link.standard || "";
-    if (linkStandard && linkStandard !== standard) return;
+    /* A link can cover many standards. No standards means every standard. */
+    const linkStandards =
+      Array.isArray(link.standards) && link.standards.length
+        ? link.standards.filter(Boolean)
+        : link.standard
+          ? [link.standard]
+          : [];
+    if (linkStandards.length && !linkStandards.includes(standard)) return;
     groups[link.category].push({ ...link, href });
   });
 
@@ -517,7 +522,7 @@ async function loadLinks() {
 
   const { data, error } = await db
     .from("links")
-    .select("id, title, url, tag, description, category, standard")
+    .select("id, title, url, tag, description, category, standard, standards")
     .order("created_at", { ascending: true });
 
   if (error || !data) {
