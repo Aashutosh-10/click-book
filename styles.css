@@ -15,7 +15,7 @@
 
 * { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; overflow-x: clip; }
 
 body {
   margin: 0;
@@ -1726,12 +1726,15 @@ body.theme-futuristic .footer-fine { border-top-color: rgba(139, 92, 246, 0.2); 
   border-left: 2px solid #000000;
   box-shadow: -12px 0 40px rgba(0, 0, 0, 0.2);
   transform: translateX(0);
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  visibility: visible;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
 
 .ai-drawer.hidden {
   transform: translateX(100%);
+  visibility: hidden;
   pointer-events: none;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.28s;
 }
 .ai-drawer-backdrop.hidden { display: none; }
 

@@ -793,7 +793,9 @@ const aiChatForm = document.getElementById("ai-chat-form");
 const aiUserInput = document.getElementById("ai-user-input");
 const aiClose = document.getElementById("close-ai-drawer");
 let aiBusy = false;
+let aiLastFocus = null;
 let aiBook = { title: "", meta: "", standard: "", subject: "" };
+if (aiDrawer) aiDrawer.setAttribute("inert", "");
 let aiHistory = [];
 
 function makeAskAiButton() {
@@ -889,7 +891,9 @@ function openAiDrawer(bookTitle, bookMeta) {
   aiHistory = [];
   aiChatFeed.innerHTML = "";
   addAiMessage("bot", `Hi! I am Click Book AI. Ask me any doubt from “${aiBook.title}” (${aiBook.meta}).`);
+  aiLastFocus = document.activeElement;
   aiDrawer.classList.remove("hidden");
+  aiDrawer.removeAttribute("inert");
   aiDrawer.setAttribute("aria-hidden", "false");
   if (aiBackdrop) {
     aiBackdrop.classList.remove("hidden");
@@ -900,14 +904,20 @@ function openAiDrawer(bookTitle, bookMeta) {
 }
 
 function closeAiDrawer() {
-  if (!aiDrawer) return;
+  if (!aiDrawer || aiDrawer.classList.contains("hidden")) return;
+  if (aiDrawer.contains(document.activeElement)) {
+    if (aiLastFocus && document.contains(aiLastFocus)) aiLastFocus.focus();
+    else document.activeElement.blur();
+  }
   aiDrawer.classList.add("hidden");
   aiDrawer.setAttribute("aria-hidden", "true");
+  aiDrawer.setAttribute("inert", "");
   if (aiBackdrop) {
     aiBackdrop.classList.add("hidden");
     aiBackdrop.setAttribute("aria-hidden", "true");
   }
   document.body.classList.remove("ai-open");
+  aiLastFocus = null;
 }
 
 if (shelfGrid) {
