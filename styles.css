@@ -1831,6 +1831,18 @@ body.theme-futuristic .footer-fine { border-top-color: rgba(139, 92, 246, 0.2); 
   border-bottom-right-radius: 4px;
 }
 
+/* Math formulas (KaTeX): scroll wide formulas side to side on phones. */
+.ai-msg .katex { font-size: 1.04em; }
+.ai-msg .katex-display {
+  margin: 0.5rem 0;
+  padding: 0.35rem 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+.ai-msg .katex-display > .katex { white-space: nowrap; }
+
 .ai-msg.pending { opacity: 0.7; font-style: italic; }
 .ai-msg.error { border-color: #c0392b; color: #a5281c; }
 .ai-msg code {

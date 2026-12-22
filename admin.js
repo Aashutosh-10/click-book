@@ -642,6 +642,7 @@ async function restoreBackup(file) {
         cover_color: book.cover_color || "cover-1",
         file_url: fileUrl,
         cover_url: book.cover_url ?? null,
+        tags: book.tags ?? null,
       };
       if (book.id) payload.id = book.id;
       if (book.created_at) payload.created_at = book.created_at;
@@ -858,6 +859,38 @@ async function makePdfCoverBlob(file) {
   }
 }
 
+/* Make searchable topic tags from the book title with the study-tutor function. */
+async function generateBookTags(title, standard) {
+  try {
+    const { data, error } = await db.functions.invoke("study-tutor", {
+      body: {
+        bookTitle: title,
+        subject: "Metadata Extraction",
+        standard,
+        question:
+          `List 12 comma-separated syllabus keywords, chapter topics, and exam terms for "${title}" (${standard}). ` +
+          "Output ONLY comma-separated keywords, nothing else.",
+      },
+    });
+    if (error || !data || typeof data.reply !== "string") return "";
+    return data.reply
+      .split(/[,\n]/)
+      .map((tag) =>
+        tag
+          .replace(/^[\s\d.\-*•]+/, "")
+          .replace(/[.*]+$/, "")
+          .trim()
+          .toLowerCase()
+      )
+      .filter((tag) => tag && tag.length <= 40)
+      .filter((tag, i, all) => all.indexOf(tag) === i)
+      .slice(0, 12)
+      .join(", ");
+  } catch (error) {
+    return "";
+  }
+}
+
 bookForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   bookError.textContent = "";
@@ -865,6 +898,8 @@ bookForm.addEventListener("submit", async (event) => {
   const title = document.getElementById("bookTitle").value.trim();
   const standard = document.getElementById("bookStandard").value;
   const note = document.getElementById("bookNote").value.trim();
+  const tagsField = document.getElementById("bookTags");
+  let tags = tagsField ? tagsField.value.trim() : "";
   const cover = document.getElementById("bookCover").value;
   const file = document.getElementById("bookFile").files[0];
 
@@ -875,6 +910,13 @@ bookForm.addEventListener("submit", async (event) => {
 
   bookSubmit.disabled = true;
   bookSubmit.textContent = "Saving…";
+
+  /* Tags are optional. If the librarian left the box empty, the AI makes them. */
+  if (!tags) {
+    bookSubmit.textContent = "Making tags…";
+    tags = await generateBookTags(title, standard);
+    bookSubmit.textContent = "Saving…";
+  }
 
   let fileUrl = null;
   let coverUrl = null;
@@ -958,6 +1000,7 @@ bookForm.addEventListener("submit", async (event) => {
     cover_color: cover,
     file_url: fileUrl,
     cover_url: coverUrl,
+    tags: tags || null,
   });
 
   bookSubmit.disabled = false;

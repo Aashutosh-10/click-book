@@ -273,6 +273,7 @@ function renderBooks(books, noteText) {
   books.forEach((book, index) => {
     const card = document.createElement("article");
     card.className = "book";
+    if (book.tags) card.dataset.tags = String(book.tags).toLowerCase();
 
     const cover = document.createElement("div");
     cover.className = `book-cover ${coverClass(book, index)}`;
@@ -364,7 +365,8 @@ function applyShelfSearch() {
   let shown = 0;
 
   cards.forEach((card) => {
-    const match = !query || card.textContent.toLowerCase().includes(query);
+    const haystack = `${card.textContent} ${card.dataset.tags || ""}`.toLowerCase();
+    const match = !query || haystack.includes(query);
     card.hidden = !match;
     if (match) shown += 1;
   });
@@ -405,7 +407,7 @@ async function loadBooks() {
 
   const { data, error } = await db
     .from("books")
-    .select("id, title, standard, note, cover_color, file_url, cover_url")
+    .select("id, title, standard, note, cover_color, file_url, cover_url, tags")
     .order("created_at", { ascending: false })
     .limit(12);
 
@@ -768,20 +770,62 @@ function escapeHtml(text) {
 }
 
 /* Light formatting: bold, code and line breaks. No raw HTML from the AI. */
+/* Light formatting: math, bold, code and line breaks. No raw HTML from the AI.
+   Formulas are set aside first so their line breaks and symbols stay intact. */
 function formatAiText(text) {
-  return escapeHtml(text)
+  const formulas = [];
+  const stash = (match) => {
+    const token = `\u0000M${formulas.length}\u0000`;
+    formulas.push(match);
+    return token;
+  };
+
+  let safe = escapeHtml(text);
+  safe = safe.replace(/\$\$([\s\S]+?)\$\$/g, stash);
+  safe = safe.replace(/\\\[([\s\S]+?)\\\]/g, stash);
+  safe = safe.replace(/\\\(([\s\S]+?)\\\)/g, stash);
+  /* Only treat $...$ as math when it looks like a formula, not a price. */
+  safe = safe.replace(/(^|[^\\$])\$([^$\n]+?)\$/g, (match, before, body) => {
+    if (!/[\\^_{}]/.test(body)) return match;
+    return before + stash(match.slice(before.length));
+  });
+
+  safe = safe
     .replace(/```([\s\S]*?)```/g, (_, code) => `<code>${code.trim()}</code>`)
     .replace(/`([^`\n]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
     .replace(/^#{1,6}\s*/gm, "")
     .replace(/\n/g, "<br>");
+
+  return safe.replace(/\u0000M(\d+)\u0000/g, (_, i) => formulas[Number(i)] || "");
+}
+
+/* Draw the math with KaTeX, when the KaTeX files have loaded. */
+function renderAiMath(el) {
+  if (!el || typeof window.renderMathInElement !== "function") return;
+  try {
+    window.renderMathInElement(el, {
+      delimiters: [
+        { left: "$$", right: "$$", display: true },
+        { left: "\\[", right: "\\]", display: true },
+        { left: "\\(", right: "\\)", display: false },
+        { left: "$", right: "$", display: false },
+      ],
+      throwOnError: false,
+      ignoredTags: ["script", "noscript", "style", "textarea", "pre", "code"],
+    });
+  } catch (error) {
+    /* keep the plain text if the math cannot be drawn */
+  }
 }
 
 function addAiMessage(role, text, extraClass) {
   const msg = document.createElement("div");
   msg.className = `ai-msg ${role}${extraClass ? " " + extraClass : ""}`;
-  if (role === "bot") msg.innerHTML = formatAiText(text);
-  else msg.textContent = text;
+  if (role === "bot") {
+    msg.innerHTML = formatAiText(text);
+    renderAiMath(msg);
+  } else msg.textContent = text;
   aiChatFeed.append(msg);
   aiChatFeed.scrollTop = aiChatFeed.scrollHeight;
   return msg;

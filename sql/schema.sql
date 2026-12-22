@@ -41,10 +41,13 @@ create table if not exists public.books (
   file_url text,
   -- Small WebP image from page 1 of a PDF book. Null for EPUB books.
   cover_url text,
+  -- Comma-separated topic tags, used by the shelf search.
+  tags text,
   created_at timestamptz not null default now()
 );
 
 alter table public.books add column if not exists cover_url text;
+alter table public.books add column if not exists tags text;
 
 -- Learn and play links: study sources and games shown on the site.
 create table if not exists public.links (
