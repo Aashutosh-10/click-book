@@ -108,7 +108,7 @@ async function refreshStatsBar() {
     const { count, error } = await db
       .from("requests")
       .select("id", { count: "exact", head: true })
-      .eq("status", "new");
+      .neq("status", "fulfilled");
     if (!error) statPendingReqs.textContent = String(count || 0);
   } catch (error) {
     /* keep the old number */
@@ -154,7 +154,10 @@ async function loadRequests() {
                 <td>${escapeHtml(row.purpose)}</td>
                 <td>${row.book_title ? escapeHtml(row.book_title) : "—"}</td>
                 <td><span class="status">${escapeHtml(row.status)}</span></td>
-                <td><button type="button" class="link-button" data-delete-request="${escapeHtml(row.id)}">Delete</button></td>
+                <td>
+                  ${row.status !== "fulfilled" ? `<button type="button" class="link-button" data-fulfill-request="${escapeHtml(row.id)}" data-title="${escapeHtml(row.book_title || "")}" data-standard="${escapeHtml(row.standard)}">Fulfill</button> ` : ""}
+                  <button type="button" class="link-button" data-delete-request="${escapeHtml(row.id)}">Delete</button>
+                </td>
               </tr>`
             )
             .join("")}
@@ -164,7 +167,31 @@ async function loadRequests() {
     <p class="admin-count">${data.length} request${data.length === 1 ? "" : "s"}</p>`;
 }
 
+/* Set when the librarian clicks Fulfill. The next book save marks it fulfilled. */
+let activeRequestId = null;
+
+function fulfillRequest(requestId, bookTitle, standard) {
+  activeRequestId = requestId;
+  const titleInput = document.getElementById("bookTitle");
+  const stdSelect = document.getElementById("bookStandard");
+  if (titleInput) titleInput.value = bookTitle || "";
+  if (stdSelect && standard) stdSelect.value = standard;
+  bookForm.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (titleInput) titleInput.focus();
+  bookError.textContent = "";
+}
+
 requestsList.addEventListener("click", async (event) => {
+  const fulfillButton = event.target.closest("[data-fulfill-request]");
+  if (fulfillButton) {
+    fulfillRequest(
+      fulfillButton.dataset.fulfillRequest,
+      fulfillButton.dataset.title,
+      fulfillButton.dataset.standard
+    );
+    return;
+  }
+
   const button = event.target.closest("[data-delete-request]");
   if (!button) return;
 
@@ -220,6 +247,7 @@ function renderAdminBooks() {
           <span>${escapeHtml(book.standard)}${book.note ? " · " + escapeHtml(book.note) : ""}</span>
         </div>
         ${book.file_url ? `<a href="${book.file_url}" target="_blank" rel="noopener">File</a>` : ""}
+        <button type="button" class="link-button" data-edit="${book.id}">Edit</button>
         <button type="button" class="link-button" data-delete="${book.id}">Remove</button>
       </div>`
     )
@@ -294,6 +322,7 @@ function renderAdminLinks() {
         </div>
         ${healthTag}
         <a href="${href}" target="_blank" rel="noopener noreferrer">Open</a>
+        <button type="button" class="link-button" data-edit-link="${escapeHtml(link.id)}">Edit</button>
         <button type="button" class="link-button" data-delete-link="${escapeHtml(link.id)}">Delete</button>
       </div>`;
     })
@@ -352,9 +381,17 @@ async function checkLinkHealth() {
     linkHealth.set(link.id, healthy);
   }
   renderAdminLinks();
-  const broken = adminLinks.filter((link) => linkHealth.get(link.id) === false).length;
-  checkLinksBtn.textContent = broken ? `DONE — ${broken} BROKEN` : "ALL LINKS OK";
+  const brokenLinks = adminLinks.filter((link) => linkHealth.get(link.id) === false);
+  checkLinksBtn.textContent = brokenLinks.length
+    ? `DONE — ${brokenLinks.length} BROKEN`
+    : "ALL LINKS OK";
   checkLinksBtn.disabled = false;
+  window.alert(
+    brokenLinks.length
+      ? `Found ${brokenLinks.length} broken link(s):\n` +
+          brokenLinks.map((link) => link.url).join("\n")
+      : "All links are reachable!"
+  );
   setTimeout(() => {
     checkLinksBtn.textContent = "CHECK LINKS";
   }, 4000);
@@ -1179,12 +1216,34 @@ bookForm.addEventListener("submit", async (event) => {
 
   const failed = [];
   const failedJobs = [];
+  const skipped = [];
+  const batchTitles = new Set();
   for (let i = 0; i < jobs.length; i += 1) {
     const job = jobs[i];
     if (isBatch) {
       if (batchProgress) batchProgress.textContent = `Uploading ${i + 1} of ${jobs.length}: ${job.title}`;
       bookSubmit.textContent = `Uploading ${i + 1}/${jobs.length}…`;
     }
+
+    /* Skip a book that is already on the shelf for this standard. */
+    const titleKey = job.title.trim().toLowerCase();
+    const isDuplicate =
+      batchTitles.has(titleKey) ||
+      adminBooks.some(
+        (book) =>
+          String(book.title || "").trim().toLowerCase() === titleKey &&
+          book.standard === standard
+      );
+    if (isDuplicate) {
+      skipped.push(`${job.title} is already on the shelf for ${standard} and was skipped.`);
+      if (batchProgress) {
+        const line = document.createElement("div");
+        line.textContent = `Skipped duplicate: ${job.title} (${standard})`;
+        batchProgress.appendChild(line);
+      }
+      continue;
+    }
+    batchTitles.add(titleKey);
 
     /* Tags are optional. If the librarian left the box empty, the AI makes them. */
     let tags = tagsInput;
@@ -1211,8 +1270,12 @@ bookForm.addEventListener("submit", async (event) => {
   bookSubmit.textContent = "Add to shelf";
   if (batchProgress) batchProgress.classList.add("hidden");
 
+  const messages = [...skipped, ...failed];
+  if (messages.length) {
+    bookError.textContent = messages.join(" ");
+  }
+
   if (failed.length) {
-    bookError.textContent = failed.join(" ");
     /* Keep only the failed files, so a retry does not add the saved books again. */
     const keepFiles = failedJobs.filter((job) => job.file).map((job) => job.file);
     if (keepFiles.length && typeof DataTransfer === "function") {
@@ -1227,8 +1290,99 @@ bookForm.addEventListener("submit", async (event) => {
     bookForm.reset();
   }
 
+  /* If this upload fulfills a student request, mark the request done. */
+  if (activeRequestId && failed.length === 0) {
+    const { error: fulfillError } = await db
+      .from("requests")
+      .update({ status: "fulfilled" })
+      .eq("id", activeRequestId);
+    if (!fulfillError) {
+      activeRequestId = null;
+      await loadRequests();
+    }
+  }
+
   await Promise.all([loadBooks(), refreshStorageUsage()]);
   notifyStatsChanged();
+});
+
+/* ---------- Inline edit (no new file upload) ---------- */
+async function editBookInline(bookId) {
+  const book = adminBooks.find((item) => item.id === bookId);
+  if (!book) return;
+
+  const newTitle = window.prompt("Edit book title:", book.title);
+  if (newTitle === null) return;
+  const newNote = window.prompt("Edit short description:", book.note || "");
+  if (newNote === null) return;
+  const newTags = window.prompt("Edit topic tags (comma-separated):", book.tags || "");
+  if (newTags === null) return;
+
+  const title = newTitle.trim();
+  if (!title) {
+    bookError.textContent = "The book title cannot be empty.";
+    return;
+  }
+
+  const updates = { title, note: newNote.trim() || null, tags: newTags.trim() || null };
+  const { error } = await db.from("books").update(updates).eq("id", bookId);
+  if (error) {
+    bookError.textContent = `Could not update the book: ${error.message}`;
+    return;
+  }
+  Object.assign(book, updates);
+  renderAdminBooks();
+  notifyStatsChanged();
+}
+
+bookAdminList.addEventListener("click", (event) => {
+  const editButton = event.target.closest("[data-edit]");
+  if (!editButton) return;
+  editBookInline(editButton.dataset.edit);
+});
+
+async function editLinkInline(linkId) {
+  const link = adminLinks.find((item) => item.id === linkId);
+  if (!link) return;
+
+  const newTitle = window.prompt("Edit link name:", link.title);
+  if (newTitle === null) return;
+  const newUrl = window.prompt("Edit URL:", link.url);
+  if (newUrl === null) return;
+  const newTag = window.prompt("Edit short label:", link.tag || "");
+  if (newTag === null) return;
+
+  const title = newTitle.trim();
+  let url = newUrl.trim();
+  if (!title || !url) {
+    linkError.textContent = "The link needs a name and a URL.";
+    return;
+  }
+  if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+  try {
+    const parsed = new URL(url);
+    if (!/^https?:$/.test(parsed.protocol)) throw new Error("bad");
+    url = parsed.href;
+  } catch (error) {
+    linkError.textContent = "Please write a full web address, like https://example.com.";
+    return;
+  }
+
+  const updates = { title, url, tag: newTag.trim() || null };
+  const { error } = await db.from("links").update(updates).eq("id", linkId);
+  if (error) {
+    linkError.textContent = `Could not update the link: ${error.message}`;
+    return;
+  }
+  Object.assign(link, updates);
+  linkHealth.delete(linkId);
+  renderAdminLinks();
+}
+
+linkAdminList.addEventListener("click", (event) => {
+  const editButton = event.target.closest("[data-edit-link]");
+  if (!editButton) return;
+  editLinkInline(editButton.dataset.editLink);
 });
 
 bookAdminList.addEventListener("click", async (event) => {
