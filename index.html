@@ -407,6 +407,35 @@
     </div>
   </footer>
 
+  <!-- AI Study Companion Drawer -->
+  <div id="ai-drawer-backdrop" class="ai-drawer-backdrop hidden" aria-hidden="true"></div>
+  <aside id="ai-tutor-drawer" class="ai-drawer hidden" aria-hidden="true" aria-label="Click Book AI study helper">
+    <div class="ai-drawer-header">
+      <div>
+        <span class="ai-badge">✨ CLICK BOOK AI</span>
+        <h3 id="ai-book-title">Mathematics Part II</h3>
+        <p id="ai-book-meta">Standard 10 · Geometry</p>
+      </div>
+      <button id="close-ai-drawer" type="button" aria-label="Close AI Tutor">✕</button>
+    </div>
+
+    <div class="ai-quick-chips">
+      <button type="button" class="ai-chip" data-prompt="Summarize the most important formulas and theorems in this book for board exams.">📐 Key Formulas</button>
+      <button type="button" class="ai-chip" data-prompt="Create a 5-question MCQ practice quiz with answers at the end.">📝 5-Q Quiz</button>
+      <button type="button" class="ai-chip" data-prompt="Explain the hardest concepts in simple Hinglish for quick revision.">🗣️ Hinglish Revision</button>
+    </div>
+
+    <div id="ai-chat-feed" class="ai-chat-feed" aria-live="polite">
+      <div class="ai-msg bot">Hi! Pick a quick action above or ask any doubt from this book.</div>
+    </div>
+
+    <form id="ai-chat-form" class="ai-chat-form">
+      <input type="text" id="ai-user-input" placeholder="Ask a doubt (e.g., Explain Pythagoras theorem)..." autocomplete="off" maxlength="1000" required />
+      <button type="submit">Ask ✨</button>
+    </form>
+    <p class="ai-note">Answers come from a free AI model. Check important facts with your textbook.</p>
+  </aside>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <script src="script.js"></script>

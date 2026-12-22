@@ -301,7 +301,7 @@ function renderBooks(books, noteText) {
     const note = document.createElement("p");
     note.textContent = book.note || book.standard;
 
-    card.append(cover, heading, note);
+    card.append(cover, heading, note, makeAskAiButton());
 
     if (book.file_url) {
       const link = document.createElement("a");
@@ -384,8 +384,16 @@ function applyShelfSearch() {
   }
 }
 
+/* Sample shelf cards get an Ask AI button too. */
+function addAskAiButtons() {
+  shelfGrid.querySelectorAll(".book").forEach((card) => {
+    if (!card.querySelector(".book-ai")) card.append(makeAskAiButton());
+  });
+}
+
 function renderShelf(standard) {
   renderShelfBase(standard);
+  addAskAiButtons();
   applyShelfSearch();
 }
 
@@ -730,3 +738,196 @@ if (formStandard) {
 
 if (yourStandard) yourStandard.value = chosenStandard;
 applyStandard(chosenStandard);
+
+/* ---------- AI study companion drawer ---------- */
+const aiDrawer = document.getElementById("ai-tutor-drawer");
+const aiBackdrop = document.getElementById("ai-drawer-backdrop");
+const aiBookTitle = document.getElementById("ai-book-title");
+const aiBookMeta = document.getElementById("ai-book-meta");
+const aiChatFeed = document.getElementById("ai-chat-feed");
+const aiChatForm = document.getElementById("ai-chat-form");
+const aiUserInput = document.getElementById("ai-user-input");
+const aiClose = document.getElementById("close-ai-drawer");
+let aiBusy = false;
+let aiBook = { title: "", meta: "" };
+let aiHistory = [];
+
+function makeAskAiButton() {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "book-ai";
+  btn.textContent = "Ask AI ✨";
+  return btn;
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/* Light formatting: bold, code and line breaks. No raw HTML from the AI. */
+function formatAiText(text) {
+  return escapeHtml(text)
+    .replace(/```([\s\S]*?)```/g, (_, code) => `<code>${code.trim()}</code>`)
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/\n/g, "<br>");
+}
+
+function addAiMessage(role, text, extraClass) {
+  const msg = document.createElement("div");
+  msg.className = `ai-msg ${role}${extraClass ? " " + extraClass : ""}`;
+  if (role === "bot") msg.innerHTML = formatAiText(text);
+  else msg.textContent = text;
+  aiChatFeed.append(msg);
+  aiChatFeed.scrollTop = aiChatFeed.scrollHeight;
+  return msg;
+}
+
+function openAiDrawer(bookTitle, bookMeta) {
+  if (!aiDrawer) return;
+  aiBook = { title: bookTitle || "your book", meta: bookMeta || "Click Book shelf" };
+  aiBookTitle.textContent = aiBook.title;
+  aiBookMeta.textContent = aiBook.meta;
+  aiHistory = [];
+  aiChatFeed.innerHTML = "";
+  addAiMessage("bot", `Hi! I am Click Book AI. Ask me any doubt from “${aiBook.title}” (${aiBook.meta}).`);
+  aiDrawer.classList.remove("hidden");
+  aiDrawer.setAttribute("aria-hidden", "false");
+  if (aiBackdrop) {
+    aiBackdrop.classList.remove("hidden");
+    aiBackdrop.setAttribute("aria-hidden", "false");
+  }
+  document.body.classList.add("ai-open");
+  setTimeout(() => aiUserInput && aiUserInput.focus(), 50);
+}
+
+function closeAiDrawer() {
+  if (!aiDrawer) return;
+  aiDrawer.classList.add("hidden");
+  aiDrawer.setAttribute("aria-hidden", "true");
+  if (aiBackdrop) {
+    aiBackdrop.classList.add("hidden");
+    aiBackdrop.setAttribute("aria-hidden", "true");
+  }
+  document.body.classList.remove("ai-open");
+}
+
+if (shelfGrid) {
+  shelfGrid.addEventListener("click", (event) => {
+    const btn = event.target.closest(".book-ai");
+    if (!btn) return;
+    const card = btn.closest(".book");
+    const title = card ? (card.querySelector("h3")?.textContent || "").trim() : "";
+    const meta = card ? (card.querySelector("p")?.textContent || "").trim() : "";
+    openAiDrawer(title, meta);
+  });
+}
+
+if (aiClose) aiClose.addEventListener("click", closeAiDrawer);
+if (aiBackdrop) aiBackdrop.addEventListener("click", closeAiDrawer);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && aiDrawer && !aiDrawer.classList.contains("hidden")) {
+    closeAiDrawer();
+  }
+});
+
+async function callAi(messages) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+
+  const providers = [
+    {
+      url: "https://text.pollinations.ai/openai",
+      body: { model: "openai-fast", messages },
+    },
+    {
+      url: "https://api.apiaifree.com/v1/chat/completions",
+      body: { messages },
+    },
+  ];
+
+  try {
+    for (const provider of providers) {
+      try {
+        const res = await fetch(provider.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(provider.body),
+          signal: controller.signal,
+        });
+        if (!res.ok) continue;
+        const data = await res.json();
+        const content = data?.choices?.[0]?.message?.content;
+        if (content && content.trim()) return content.trim();
+      } catch (error) {
+        /* try the next provider */
+      }
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  throw new Error("AI unavailable");
+}
+
+async function sendAiQuestion(question) {
+  const text = question.trim();
+  if (!text || aiBusy) return;
+  aiBusy = true;
+  const askButton = aiChatForm ? aiChatForm.querySelector("button") : null;
+  if (askButton) askButton.disabled = true;
+
+  addAiMessage("user", text);
+  aiHistory.push({ role: "user", content: text });
+  const pending = addAiMessage("bot", "Thinking…", "pending");
+
+  const system = [
+    "You are Click Book AI, a friendly study helper for school students in India.",
+    `The student picked the book "${aiBook.title}" (${aiBook.meta}).`,
+    "Answer in simple English unless the student asks for Hinglish or another language.",
+    "Keep answers short, clear and useful for exams. Use plain text with short lines and numbered steps.",
+    "Do not use HTML. If you are not sure about a fact, say that clearly.",
+  ].join(" ");
+
+  const payload = [
+    { role: "system", content: system },
+    ...aiHistory.slice(-8),
+  ];
+
+  try {
+    const answer = await callAi(payload);
+    pending.remove();
+    addAiMessage("bot", answer);
+    aiHistory.push({ role: "assistant", content: answer });
+  } catch (error) {
+    pending.remove();
+    addAiMessage(
+      "bot",
+      "Sorry, the AI could not answer now. Please wait a minute and try again.",
+      "error"
+    );
+  } finally {
+    aiBusy = false;
+    if (askButton) askButton.disabled = false;
+    if (aiUserInput) aiUserInput.focus();
+  }
+}
+
+if (aiChatForm) {
+  aiChatForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const value = aiUserInput ? aiUserInput.value : "";
+    if (!value.trim()) return;
+    if (aiUserInput) aiUserInput.value = "";
+    sendAiQuestion(value);
+  });
+}
+
+document.querySelectorAll(".ai-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    sendAiQuestion(chip.dataset.prompt || chip.textContent);
+  });
+});

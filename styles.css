@@ -1683,6 +1683,280 @@ body.theme-futuristic .footer-brand { color: #f8fafc; }
 body.theme-futuristic .footer-links a:hover { color: #22d3ee; }
 body.theme-futuristic .footer-fine { border-top-color: rgba(139, 92, 246, 0.2); }
 
+/* =========================================================
+   AI STUDY COMPANION DRAWER
+   ========================================================= */
+.book-ai {
+  align-self: flex-start;
+  margin-top: 0.65rem;
+  padding: 0.42rem 0.8rem;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, transform 0.2s;
+}
+.book-ai:hover { background: var(--gold); color: var(--paper); transform: translateY(-1px); }
+
+.ai-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(10, 14, 12, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.ai-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100vw);
+  height: 100vh;
+  height: 100dvh;
+  background: var(--paper);
+  color: var(--ink);
+  border-left: 1px solid var(--gold);
+  box-shadow: -18px 0 50px -20px rgba(15, 23, 18, 0.55);
+  transform: translateX(0);
+  transition: transform 0.3s ease;
+}
+
+.ai-drawer.hidden,
+.ai-drawer-backdrop.hidden { display: none; }
+
+.ai-drawer-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.2rem 1.3rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(135deg, rgba(176, 141, 79, 0.14), transparent 70%);
+}
+
+.ai-badge {
+  display: inline-block;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--gold);
+}
+
+.ai-drawer-header h3 {
+  margin: 0.35rem 0 0.15rem;
+  font-size: 1.3rem;
+  line-height: 1.2;
+}
+
+.ai-drawer-header p {
+  margin: 0;
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+
+#close-ai-drawer {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+#close-ai-drawer:hover { background: var(--ink); color: var(--paper); }
+
+.ai-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.85rem 1.3rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.ai-chip {
+  padding: 0.42rem 0.7rem;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+.ai-chip:hover { background: var(--gold); color: var(--paper); }
+
+.ai-chat-feed {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 1.1rem 1.3rem;
+}
+
+.ai-msg {
+  max-width: 88%;
+  padding: 0.7rem 0.9rem;
+  border-radius: 14px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ai-msg.bot {
+  align-self: flex-start;
+  background: rgba(176, 141, 79, 0.12);
+  border: 1px solid var(--line);
+  border-bottom-left-radius: 4px;
+}
+
+.ai-msg.user {
+  align-self: flex-end;
+  background: var(--green);
+  color: var(--cream);
+  border-bottom-right-radius: 4px;
+}
+
+.ai-msg.pending { opacity: 0.7; font-style: italic; }
+.ai-msg.error { border-color: #c0392b; color: #a5281c; }
+.ai-msg code {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.84em;
+  padding: 0.1rem 0.25rem;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.ai-chat-form {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.9rem 1.3rem 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.ai-chat-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.72rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+}
+.ai-chat-form input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(176, 141, 79, 0.2); }
+
+.ai-chat-form button {
+  flex: none;
+  padding: 0.72rem 1.1rem;
+  border: none;
+  border-radius: 999px;
+  background: var(--green);
+  color: var(--cream);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.2s;
+}
+.ai-chat-form button:hover { filter: brightness(1.12); }
+.ai-chat-form button:disabled { opacity: 0.55; cursor: wait; }
+
+.ai-note {
+  margin: 0;
+  padding: 0 1.3rem 0.85rem;
+  font-size: 0.64rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+}
+
+body.theme-genz .ai-drawer { border-left: 3px solid var(--ink); }
+body.theme-genz .ai-msg.bot { border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+body.theme-genz .ai-chip,
+body.theme-genz .book-ai { border: 2px solid var(--ink); font-weight: 700; }
+body.theme-genz .ai-chat-form input { border: 2px solid var(--ink); }
+body.theme-genz .ai-chat-form button { border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+
+body.theme-alpha .ai-drawer { border-left: 3px solid #bfe3ff; }
+body.theme-alpha .ai-msg { border-radius: 18px; }
+body.theme-alpha .ai-msg.bot { background: #eef8ff; border-color: #bfe3ff; }
+body.theme-alpha .ai-chip { border-color: #7cc4ff; color: #0d5fa8; }
+body.theme-alpha .ai-chip:hover { background: #7cc4ff; color: #fff; }
+body.theme-alpha .ai-chat-form button { background: #0d7bff; }
+
+body.theme-futuristic .ai-drawer {
+  background: rgba(11, 16, 27, 0.96);
+  border-left: 1px solid rgba(148, 163, 184, 0.2);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: -18px 0 60px -20px rgba(6, 182, 212, 0.35);
+  color: #f8fafc;
+}
+body.theme-futuristic .ai-drawer-header {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(6, 182, 212, 0.1) 60%, transparent);
+  border-bottom-color: rgba(148, 163, 184, 0.16);
+}
+body.theme-futuristic .ai-badge { color: #22d3ee; }
+body.theme-futuristic .ai-drawer-header p,
+body.theme-futuristic .ai-note { color: #94a3b8; }
+body.theme-futuristic #close-ai-drawer { border-color: rgba(148, 163, 184, 0.25); color: #e2e8f0; }
+body.theme-futuristic #close-ai-drawer:hover { background: rgba(6, 182, 212, 0.25); color: #fff; }
+body.theme-futuristic .ai-quick-chips { border-bottom-color: rgba(148, 163, 184, 0.16); }
+body.theme-futuristic .ai-chip {
+  border-color: rgba(6, 182, 212, 0.45);
+  color: #e2e8f0;
+  background: rgba(17, 22, 36, 0.6);
+}
+body.theme-futuristic .ai-chip:hover { background: rgba(6, 182, 212, 0.25); color: #fff; }
+body.theme-futuristic .ai-msg.bot {
+  background: rgba(17, 22, 36, 0.85);
+  border-color: rgba(148, 163, 184, 0.2);
+  color: #e2e8f0;
+}
+body.theme-futuristic .ai-msg.user {
+  background: linear-gradient(135deg, #6366f1, #06b6d4);
+  color: #fff;
+}
+body.theme-futuristic .ai-msg code { background: rgba(148, 163, 184, 0.2); }
+body.theme-futuristic .ai-chat-form { border-top-color: rgba(148, 163, 184, 0.16); }
+body.theme-futuristic .ai-chat-form input {
+  background: rgba(15, 23, 42, 0.8);
+  border-color: rgba(148, 163, 184, 0.25);
+  color: #f8fafc;
+}
+body.theme-futuristic .ai-chat-form input::placeholder { color: #64748b; }
+body.theme-futuristic .ai-chat-form input:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2); }
+body.theme-futuristic .ai-chat-form button {
+  background: linear-gradient(135deg, #6366f1, #06b6d4, #a855f7);
+  background-size: 200% auto;
+  color: #fff;
+  box-shadow: 0 0 18px rgba(99, 102, 241, 0.4);
+}
+body.theme-futuristic .book-ai {
+  border-color: rgba(6, 182, 212, 0.5);
+  color: #22d3ee;
+  background: rgba(17, 22, 36, 0.6);
+}
+body.theme-futuristic .book-ai:hover {
+  background: linear-gradient(135deg, #6366f1, #06b6d4);
+  color: #fff;
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 900px) {
   .hero-inner { grid-template-columns: 1fr; }
