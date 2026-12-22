@@ -315,7 +315,7 @@ function renderBooks(books, noteText) {
         link.addEventListener("click", (event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
-          openReader(book.title, book.file_url, link);
+          openBookReader(book, link);
         });
       }
       card.append(link);
@@ -799,17 +799,17 @@ const readerClose = document.getElementById("close-reader");
 let readerLastFocus = null;
 if (readerModal) readerModal.setAttribute("inert", "");
 
-function openReader(title, fileUrl, opener) {
-  if (!readerModal) return;
-  const url = safeUrl(fileUrl);
+function openBookReader(book, opener) {
+  if (!readerModal || !book) return;
+  const url = safeUrl(book.file_url);
   if (!url) {
-    window.open(fileUrl, "_blank", "noopener");
+    window.open(book.file_url, "_blank", "noopener");
     return;
   }
   readerLastFocus = opener || document.activeElement;
-  readerTitle.textContent = title || "Book Reader";
-  readerDownload.href = url;
+  readerTitle.textContent = `${book.title} (${book.standard})`;
   readerIframe.src = url;
+  readerDownload.href = url;
   readerModal.classList.remove("hidden");
   readerModal.removeAttribute("inert");
   document.body.classList.add("reader-open");
@@ -824,7 +824,7 @@ function closeReader() {
   }
   readerModal.classList.add("hidden");
   readerModal.setAttribute("inert", "");
-  readerIframe.removeAttribute("src");
+  readerIframe.src = "";
   readerDownload.href = "#";
   document.body.classList.remove("reader-open");
   readerLastFocus = null;
