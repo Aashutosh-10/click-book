@@ -79,6 +79,17 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
+/* Make "Standard 10", "standard 10 ", "Std 10" and "10" match each other. */
+function normalizeStandard(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[\u2014\u2013-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(standard|std\.?|class|grade)\s*/, "")
+    .trim();
+}
+
 function formatDate(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
@@ -226,7 +237,7 @@ function renderAdminBooks() {
   const query = (adminBooksSearch ? adminBooksSearch.value : "").trim().toLowerCase();
   const standard = adminBooksStd ? adminBooksStd.value : "";
   const rows = adminBooks.filter((book) => {
-    if (standard && book.standard !== standard) return false;
+    if (standard && normalizeStandard(book.standard) !== normalizeStandard(standard)) return false;
     if (!query) return true;
     return [book.title, book.note, book.tags].some((value) =>
       String(value || "").toLowerCase().includes(query)
@@ -290,7 +301,13 @@ function renderAdminLinks() {
   const standard = adminLinksStd ? adminLinksStd.value : "";
   const rows = adminLinks.filter((link) => {
     const standards = linkStandards(link);
-    if (standard && standards.length && !standards.includes(standard)) return false;
+    if (
+      standard &&
+      standards.length &&
+      !standards.some((item) => normalizeStandard(item) === normalizeStandard(standard))
+    ) {
+      return false;
+    }
     if (!query) return true;
     return [link.title, link.url, link.tag, link.description, link.category].some((value) =>
       String(value || "").toLowerCase().includes(query)
@@ -1237,7 +1254,7 @@ bookForm.addEventListener("submit", async (event) => {
       adminBooks.some(
         (book) =>
           String(book.title || "").trim().toLowerCase() === titleKey &&
-          book.standard === standard
+          normalizeStandard(book.standard) === normalizeStandard(standard)
       );
     if (isDuplicate) {
       skipped.push(`${job.title} is already on the shelf for ${standard} and was skipped.`);

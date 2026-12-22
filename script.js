@@ -39,6 +39,17 @@ const STANDARDS = yourStandard
   : [];
 let chosenStandard = "";
 
+/* Make "Standard 10", "standard 10 ", "Std 10" and "10" match each other. */
+function normalizeStandard(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[\u2014\u2013-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(standard|std\.?|class|grade)\s*/, "")
+    .trim();
+}
+
 try {
   const saved = localStorage.getItem(STANDARD_KEY);
   if (saved && STANDARDS.includes(saved)) chosenStandard = saved;
@@ -342,7 +353,8 @@ function renderShelfBase(standard) {
     return;
   }
 
-  const mine = allBooks.filter((book) => book.standard === standard);
+  const target = normalizeStandard(standard);
+  const mine = allBooks.filter((book) => normalizeStandard(book.standard) === target);
   if (mine.length) {
     renderBooks(mine, `Showing books for ${standard}.`);
     return;
@@ -415,8 +427,7 @@ async function loadBooks() {
   const { data, error } = await db
     .from("books")
     .select("id, title, standard, note, cover_color, file_url, cover_url, tags")
-    .order("created_at", { ascending: false })
-    .limit(12);
+    .order("created_at", { ascending: false });
 
   if (error) {
     shelfNote.textContent = "The shelf could not load right now.";
@@ -466,7 +477,13 @@ function renderLinks(links, standard) {
         : link.standard
           ? [link.standard]
           : [];
-    if (linkStandards.length && !linkStandards.includes(standard)) return;
+    const target = normalizeStandard(standard);
+    if (
+      linkStandards.length &&
+      !linkStandards.some((item) => normalizeStandard(item) === target)
+    ) {
+      return;
+    }
     groups[link.category].push({ ...link, href });
   });
 
