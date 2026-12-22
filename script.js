@@ -562,6 +562,28 @@ async function updateLiveStats() {
 
 updateLiveStats();
 
+/* Refresh the stats at once, and tell other open tabs (like the desk) to refresh. */
+const statsChannel =
+  typeof BroadcastChannel === "function" ? new BroadcastChannel("click-book-stats") : null;
+
+function refreshStatsEverywhere() {
+  updateLiveStats();
+  if (statsChannel) statsChannel.postMessage("refresh");
+  try {
+    localStorage.setItem("click-book-stats", String(Date.now()));
+  } catch (error) {
+    /* ignore blocked storage */
+  }
+}
+
+if (statsChannel) statsChannel.onmessage = () => updateLiveStats();
+window.addEventListener("storage", (event) => {
+  if (event.key === "click-book-stats") updateLiveStats();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) updateLiveStats();
+});
+
 /* ---------- Request form ---------- */
 const messages = {
   name: "Please write your full name.",
@@ -711,6 +733,7 @@ form.addEventListener("submit", async (event) => {
   /* The form reset clears the select; keep the class the student picked. */
   if (formStandard && chosenStandard) formStandard.value = chosenStandard;
   showSuccess(name, standard, purpose, book, saved);
+  if (saved) refreshStatsEverywhere();
 });
 
 /* ---------- One standard picker for the whole page ---------- */

@@ -30,6 +30,18 @@ const linkForm = document.getElementById("linkForm");
 const linkError = document.getElementById("linkError");
 const linkSubmit = document.getElementById("linkSubmit");
 
+/* Tell the open site tabs that the shelf or requests changed. */
+const statsChannel =
+  typeof BroadcastChannel === "function" ? new BroadcastChannel("click-book-stats") : null;
+function notifyStatsChanged() {
+  if (statsChannel) statsChannel.postMessage("refresh");
+  try {
+    localStorage.setItem("click-book-stats", String(Date.now()));
+  } catch (error) {
+    /* ignore blocked storage */
+  }
+}
+
 const isConfigured = Boolean(
   config.supabaseUrl &&
   config.supabaseAnonKey &&
@@ -701,6 +713,7 @@ async function restoreBackup(file) {
 
     backupStatus.textContent = "Refreshing the desk…";
     await Promise.all([loadRequests(), loadBooks(), loadLinks()]);
+    notifyStatsChanged();
 
     const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
     let summary =
@@ -1013,6 +1026,7 @@ bookForm.addEventListener("submit", async (event) => {
 
   bookForm.reset();
   await Promise.all([loadBooks(), refreshStorageUsage()]);
+  notifyStatsChanged();
 });
 
 bookAdminList.addEventListener("click", async (event) => {
@@ -1056,4 +1070,5 @@ bookAdminList.addEventListener("click", async (event) => {
     return;
   }
   await Promise.all([loadBooks(), refreshStorageUsage()]);
+  notifyStatsChanged();
 });
