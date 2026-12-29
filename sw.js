@@ -1,11 +1,13 @@
-/* Click Book service worker: offline page shell and offline book files. */
-const CACHE_NAME = "click-book-v1";
+/* Click Book service worker: offline page shell and bounded offline book cache. */
+const SHELL_CACHE = "click-book-shell-v2";
+const BOOKS_CACHE = "click-book-books-v2";
+const MAX_CACHED_BOOKS = 15;
 const ASSETS = ["/", "/index.html", "/styles.css", "/script.js", "/config.js", "/manifest.json"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
     caches
-      .open(CACHE_NAME)
+      .open(SHELL_CACHE)
       .then((cache) => cache.addAll(ASSETS))
       .then(() => self.skipWaiting())
   );
@@ -18,7 +20,10 @@ self.addEventListener("activate", (e) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith("click-book-") && key !== CACHE_NAME)
+            .filter(
+              (key) =>
+                key.startsWith("click-book-") && key !== SHELL_CACHE && key !== BOOKS_CACHE
+            )
             .map((key) => caches.delete(key))
         )
       )
@@ -26,25 +31,50 @@ self.addEventListener("activate", (e) => {
   );
 });
 
+async function trimBooksCache() {
+  const cache = await caches.open(BOOKS_CACHE);
+  const keys = await cache.keys();
+  if (keys.length <= MAX_CACHED_BOOKS) return;
+  const excess = keys.length - MAX_CACHED_BOOKS;
+  for (let i = 0; i < excess; i += 1) {
+    await cache.delete(keys[i]);
+  }
+}
+
+self.addEventListener("message", (e) => {
+  if (!e.data || e.data.type !== "CLEAR_OFFLINE_BOOKS") return;
+  e.waitUntil(
+    caches.delete(BOOKS_CACHE).then(() => {
+      if (e.ports && e.ports[0]) {
+        e.ports[0].postMessage({ ok: true });
+      }
+    })
+  );
+});
+
+function isBookFileUrl(url) {
+  return (
+    url.includes("/storage/v1/object/public/book-files/") &&
+    !/\.webp(?:[?#]|$)/i.test(url)
+  );
+}
+
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
 
   const url = e.request.url;
 
-  /* Book files: cache first, so a book that was opened once works offline. */
-  if (url.includes("/storage/v1/object/public/book-files/")) {
+  /* Book files: cache first with bounded LRU/FIFO cap so student phones don't fill up. */
+  if (isBookFileUrl(url)) {
     e.respondWith(
-      caches.match(e.request).then((cached) => {
-        return (
-          cached ||
-          fetch(e.request).then((res) => {
-            if (res.ok) {
-              const clone = res.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
-            }
-            return res;
-          })
-        );
+      caches.open(BOOKS_CACHE).then(async (cache) => {
+        const cached = await cache.match(e.request);
+        if (cached) return cached;
+        const res = await fetch(e.request);
+        if (res.ok) {
+          cache.put(e.request, res.clone()).then(() => trimBooksCache()).catch(() => {});
+        }
+        return res;
       })
     );
     return;
@@ -57,12 +87,15 @@ self.addEventListener("fetch", (e) => {
         .then((res) => {
           if (res.ok) {
             const clone = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
+            caches.open(SHELL_CACHE).then((cache) => cache.put(e.request, clone));
           }
           return res;
         })
         .catch(() =>
-          caches.match(e.request).then((cached) => cached || caches.match("/index.html"))
+          caches.open(SHELL_CACHE).then(async (cache) => {
+            const cached = await cache.match(e.request);
+            return cached || cache.match("/index.html");
+          })
         )
     );
   }

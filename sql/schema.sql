@@ -1,5 +1,8 @@
 -- Click Book database setup.
 -- Run this once in Supabase: Dashboard -> SQL Editor -> New query -> paste -> Run.
+-- Before applying to an existing live database, inspect active policies with:
+--   select schemaname, tablename, policyname, cmd, roles, qual, with_check
+--   from pg_policies where schemaname in ('public', 'storage') order by tablename, policyname;
 
 create table if not exists public.requests (
   id uuid primary key default gen_random_uuid(),
@@ -12,7 +15,7 @@ create table if not exists public.requests (
   created_at timestamptz not null default now()
 );
 
--- Length limits on requests. These keep out huge or empty junk sent by anonymous users.
+-- Length limits on requests. These keep out huge or empty junk.
 alter table public.requests drop constraint if exists requests_name_len;
 alter table public.requests add constraint requests_name_len
   check (char_length(btrim(name)) between 2 and 100);
@@ -23,7 +26,7 @@ alter table public.requests add constraint requests_standard_len
 
 alter table public.requests drop constraint if exists requests_purpose_len;
 alter table public.requests add constraint requests_purpose_len
-  check (char_length(btrim(purpose)) between 2 and 500);
+  check (char_length(btrim(purpose)) between 2 and 200);
 
 alter table public.requests add column if not exists contact text;
 alter table public.requests drop constraint if exists requests_contact_len;
@@ -43,7 +46,7 @@ alter table public.requests drop constraint if exists chk_request_lengths;
 alter table public.requests add constraint chk_request_lengths
   check (
     char_length(name) <= 100
-    and     char_length(coalesce(purpose, '')) <= 200
+    and char_length(coalesce(purpose, '')) <= 200
     and char_length(coalesce(contact, '')) <= 120
     and char_length(coalesce(book_title, '')) <= 200
   );
@@ -59,28 +62,83 @@ create table if not exists public.books (
   cover_url text,
   -- Comma-separated topic tags, used by the shelf search.
   tags text,
+  -- Optional source, permission and license metadata shown on book cards.
+  source_name text,
+  source_url text,
+  license_note text,
   created_at timestamptz not null default now()
 );
 
 alter table public.books add column if not exists cover_url text;
 alter table public.books add column if not exists tags text default '';
+alter table public.books add column if not exists source_name text;
+alter table public.books add column if not exists source_url text;
+alter table public.books add column if not exists license_note text;
 
 -- Full-text index used for topic search over title, note and tags.
 create index if not exists idx_books_tags_gin
   on public.books using gin (to_tsvector('english', coalesce(title, '') || ' ' || coalesce(note, '') || ' ' || coalesce(tags, '')));
 
--- AI usage log for simple rate limiting in the study-tutor Edge Function.
--- Only service_role (Edge Function) can insert or read rows.
+-- Usage log for atomic rate limiting in Edge Functions (study-tutor, request-book).
+-- Only service_role (Edge Functions) can insert or read rows.
 create table if not exists public.ai_usage_logs (
   id uuid default gen_random_uuid() primary key,
+  bucket text not null default 'study-tutor',
   client_ip text not null,
   created_at timestamptz default now()
 );
 
+alter table public.ai_usage_logs add column if not exists bucket text not null default 'study-tutor';
+
 create index if not exists idx_ai_usage_ip_time
   on public.ai_usage_logs (client_ip, created_at desc);
 
+create index if not exists idx_ai_usage_bucket_ip_time
+  on public.ai_usage_logs (bucket, client_ip, created_at desc);
+
 alter table public.ai_usage_logs enable row level security;
+
+-- Atomic rate-limit check + log insert using a per-(bucket, ip) transaction advisory lock.
+-- Returns true when allowed and recorded, false when the caller hit p_max within p_window_seconds.
+create or replace function public.rate_limit_check_and_log(
+  p_bucket text,
+  p_ip text,
+  p_max integer,
+  p_window_seconds integer
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_bucket text := left(coalesce(nullif(btrim(p_bucket), ''), 'default'), 60);
+  v_ip text := left(coalesce(nullif(btrim(p_ip), ''), 'unknown'), 100);
+  v_max integer := greatest(1, coalesce(p_max, 1));
+  v_window integer := greatest(1, coalesce(p_window_seconds, 60));
+  v_count integer;
+begin
+  perform pg_advisory_xact_lock(hashtext(v_bucket || '|' || v_ip));
+
+  select count(*) into v_count
+  from public.ai_usage_logs
+  where bucket = v_bucket
+    and client_ip = v_ip
+    and created_at >= now() - make_interval(secs => v_window);
+
+  if v_count >= v_max then
+    return false;
+  end if;
+
+  insert into public.ai_usage_logs (bucket, client_ip)
+  values (v_bucket, v_ip);
+
+  return true;
+end;
+$$;
+
+revoke all on function public.rate_limit_check_and_log(text, text, integer, integer) from public, anon, authenticated;
+grant execute on function public.rate_limit_check_and_log(text, text, integer, integer) to service_role;
 
 -- Learn and play links: study sources and games shown on the site.
 create table if not exists public.links (
@@ -104,6 +162,23 @@ set standards = array[standard]
 where (standards is null or array_length(standards, 1) is null)
   and standard is not null;
 
+-- Librarians allowlist. Manage accounts in Supabase Dashboard -> SQL Editor (never from the browser).
+-- Keep public sign-ups DISABLED and email confirmation ENABLED in Authentication settings.
+create table if not exists public.librarians (
+  email text primary key,
+  created_at timestamptz not null default now()
+);
+
+alter table public.librarians enable row level security;
+revoke all on public.librarians from public, anon, authenticated;
+
+insert into public.librarians (email)
+values ('mishraaashu505@gmail.com')
+on conflict (email) do nothing;
+
+-- To grant a second librarian access later, run (as owner in SQL Editor):
+--   insert into public.librarians (email) values ('teammate@example.com') on conflict do nothing;
+
 -- Public counts for the hero stats. Returns numbers only, never row data.
 create or replace function public.public_stats()
 returns json
@@ -120,7 +195,7 @@ $$;
 revoke all on function public.public_stats() from public;
 grant execute on function public.public_stats() to anon, authenticated;
 
--- Only the librarian email can read or change data. Other signed-in accounts get nothing.
+-- Only emails in public.librarians can read or change desk data.
 create or replace function public.is_librarian()
 returns boolean
 language sql
@@ -128,7 +203,11 @@ stable
 security definer
 set search_path = public
 as $$
-  select coalesce(auth.jwt() ->> 'email', '') = 'mishraaashu505@gmail.com';
+  select exists (
+    select 1
+    from public.librarians l
+    where lower(l.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  );
 $$;
 revoke all on function public.is_librarian() from public;
 grant execute on function public.is_librarian() to authenticated;
@@ -137,8 +216,9 @@ alter table public.requests enable row level security;
 alter table public.books enable row level security;
 alter table public.links enable row level security;
 
--- Students may send a request, but never read other students' requests.
--- Anonymous users can only INSERT, with short text and a fresh status/date.
+-- Students should submit through the `request-book` Edge Function (which verifies Turnstile
+-- server-side and rate-limits requests). This legacy anon policy is kept temporarily until
+-- `request-book` is deployed and tested — see the cutover block at the bottom of this file.
 drop policy if exists "requests_insert_anyone" on public.requests;
 create policy "requests_insert_anyone"
   on public.requests for insert
@@ -146,7 +226,7 @@ create policy "requests_insert_anyone"
   with check (
     char_length(btrim(name)) between 2 and 100
     and char_length(standard) between 1 and 40
-    and char_length(btrim(purpose)) between 2 and 500
+    and char_length(btrim(purpose)) between 2 and 200
     and contact is not null and char_length(btrim(contact)) between 5 and 120
     and (book_title is null or char_length(btrim(book_title)) between 1 and 200)
     and status = 'new'
@@ -154,7 +234,7 @@ create policy "requests_insert_anyone"
     and created_at < now() + interval '1 minute'
   );
 
--- The signed-in librarian can also send a request (used by backup restore).
+-- The signed-in librarian can also insert a request (used by backup restore).
 drop policy if exists "requests_insert_librarian" on public.requests;
 create policy "requests_insert_librarian"
   on public.requests for insert
@@ -163,17 +243,16 @@ create policy "requests_insert_librarian"
     public.is_librarian()
     and char_length(btrim(name)) between 2 and 100
     and char_length(standard) between 1 and 40
-    and char_length(btrim(purpose)) between 2 and 500
+    and char_length(btrim(purpose)) between 2 and 200
     and (contact is null or char_length(btrim(contact)) between 5 and 120)
     and (book_title is null or char_length(btrim(book_title)) between 1 and 200)
   );
 
--- Anonymous users have no other rights on requests.
+-- Anonymous users have no read/update/delete rights on requests.
 revoke all on public.requests from anon;
 grant insert on public.requests to anon;
 
--- Only the librarian account can read or change requests.
--- Other signed-in accounts get nothing, even if Supabase sign-ups are open.
+-- Only librarian accounts can read or change requests.
 drop policy if exists "requests_read_librarian" on public.requests;
 create policy "requests_read_librarian"
   on public.requests for select
@@ -184,7 +263,8 @@ drop policy if exists "requests_update_librarian" on public.requests;
 create policy "requests_update_librarian"
   on public.requests for update
   to authenticated
-  using (public.is_librarian());
+  using (public.is_librarian())
+  with check (public.is_librarian());
 
 -- The librarian can delete old or finished requests.
 drop policy if exists "requests_delete_librarian" on public.requests;
@@ -253,3 +333,14 @@ create policy "book_files_librarian_delete"
   on storage.objects for delete
   to authenticated
   using (public.is_librarian() and bucket_id = 'book-files');
+
+-- ---------------------------------------------------------------------------
+-- POST-DEPLOYMENT CUTOVER (run ONLY after deploying & verifying `request-book`)
+-- ---------------------------------------------------------------------------
+-- Once the `request-book` Edge Function (with TURNSTILE_SECRET_KEY) is live
+-- and you have verified that submitting the form on the live site works:
+--
+--   drop policy if exists "requests_insert_anyone" on public.requests;
+--   revoke insert on public.requests from anon;
+--
+-- After that, direct anon inserts bypassing Turnstile are blocked completely.

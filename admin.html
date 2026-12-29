@@ -79,7 +79,7 @@
         </div>
         <div class="stat-pill">
           <span class="stat-label">STORAGE USED</span>
-          <strong id="stat-storage-top">86.0 MB / 1 GB</strong>
+          <strong id="stat-storage-top">— / 1 GB</strong>
         </div>
       </section>
       <h1>Student requests</h1>
@@ -129,7 +129,19 @@
 
         <div class="field">
           <label for="bookTags">Topic tags <span class="optional">(optional)</span></label>
-          <input id="bookTags" type="text" placeholder="Made from the title if left empty" />
+          <input id="bookTags" type="text" placeholder="e.g. Textbook, Notes, Practical/Lab, Question Bank" />
+        </div>
+        <div class="field">
+          <label for="bookSourceName">Source / publisher <span class="optional">(optional)</span></label>
+          <input id="bookSourceName" type="text" placeholder="e.g. Original Notes, OpenStax, NCERT" />
+        </div>
+        <div class="field">
+          <label for="bookSourceUrl">Official source URL <span class="optional">(optional)</span></label>
+          <input id="bookSourceUrl" type="url" placeholder="https://..." />
+        </div>
+        <div class="field">
+          <label for="bookLicenseNote">Permission / license <span class="optional">(optional)</span></label>
+          <input id="bookLicenseNote" type="text" placeholder="e.g. CC-BY 4.0, Author permission, Official free copy" />
         </div>
         <div class="field">
           <label for="bookCover">Cover colour</label>

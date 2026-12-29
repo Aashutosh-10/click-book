@@ -45,6 +45,7 @@
           <a href="#request">Request a book</a>
           <a href="#shelf">The shelf</a>
           <a href="#explore">Learn &amp; play</a>
+          <a href="#privacy">Privacy</a>
         </nav>
         <div class="theme-switch" role="group" aria-label="Page style">
           <button type="button" data-theme="classic" aria-pressed="true">Classic</button>
@@ -90,8 +91,8 @@
           <h1 data-copy="heroTitle">Every student deserves<br /><em>their own copy.</em></h1>
           <p class="lede" data-copy="heroLede">
             Click Book gives the required textbook to students at no cost.
-            Give us three simple details — your name, your standard and
-            the purpose — and the book is yours to study.
+            Share your name, standard, purpose and an email or phone contact —
+            and our librarian desk helps get the book to you.
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#request" data-copy="ctaPrimary">Request your book</a>
@@ -256,7 +257,7 @@
         <div class="shelf-tools">
           <div class="shelf-tool shelf-tool-search">
             <label for="shelfSearch">Search the shelf</label>
-            <input id="shelfSearch" type="search" placeholder="Search by title or subject" autocomplete="off" />
+            <input id="shelfSearch" type="search" placeholder="Search by title, subject or tag" autocomplete="off" />
           </div>
           <div class="shelf-tool">
             <label for="shelfFilter">Filter by standard</label>
@@ -273,6 +274,10 @@
               <option>College — Year 2</option>
               <option>College — Year 3</option>
             </select>
+          </div>
+          <div class="shelf-tool shelf-tool-saved">
+            <label>&nbsp;</label>
+            <button type="button" id="savedOnlyToggle" class="btn btn-ghost saved-toggle-btn" aria-pressed="false">Saved for exams (0)</button>
           </div>
         </div>
         <div class="shelf-grid" id="shelfGrid">
@@ -313,6 +318,10 @@
           </article>
         </div>
         <p class="shelf-note" id="shelfNote">Showing the sample shelf. New books appear here when the librarian adds them.</p>
+        <div class="offline-bar" id="offlineBar">
+          <span id="offlineCacheInfo">Checking offline books…</span>
+          <button type="button" class="btn btn-ghost offline-clear-btn" id="clearOfflineBtn" hidden>Clear offline books</button>
+        </div>
       </div>
     </section>
 
@@ -389,6 +398,35 @@
       </div>
     </section>
 
+    <!-- Privacy, retention & reporting -->
+    <section class="section" id="privacy">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Safety &amp; transparency</p>
+          <h2>Privacy, retention &amp; copyright</h2>
+          <p class="section-lede">Plain-language details for students, parents and teachers.</p>
+        </div>
+        <div class="privacy-grid">
+          <article class="privacy-card">
+            <h3>What we collect</h3>
+            <p>When you submit a book request, we store your name, standard, purpose, email or phone contact, and optional book title. No account, payment detail or location is collected.</p>
+          </article>
+          <article class="privacy-card">
+            <h3>Who can see it &amp; how long it is kept</h3>
+            <p>Student requests are private — only signed-in Click Book librarian accounts can view them, and they are never shown publicly or exported to public backups. Fulfilled requests are periodically cleaned up from the desk.</p>
+          </article>
+          <article class="privacy-card">
+            <h3>How the AI helper works</h3>
+            <p>Questions asked in <strong>Ask AI</strong> are sent to <strong>Google Gemini</strong> along with only the book title, subject and standard — not the book text. Please do not type personal details into the AI chat.</p>
+          </article>
+          <article class="privacy-card">
+            <h3>Broken links, deletion &amp; copyright</h3>
+            <p id="privacyContact">Notice a broken link, want your request removed, or need a book taken down? Contact the Click Book desk so we can act quickly.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <!-- Quote -->
     <section class="quote-band">
       <div class="wrap">
@@ -411,6 +449,7 @@
         <a href="#request">Request a book</a>
         <a href="#shelf">The shelf</a>
         <a href="#explore">Learn &amp; play</a>
+        <a href="#privacy">Privacy &amp; report</a>
         <a href="admin.html">Librarian access</a>
       </div>
       <p class="footer-fine">© <span id="year"></span> Click Book. Issued with care.</p>
@@ -457,7 +496,7 @@
       <input type="text" id="ai-user-input" placeholder="Ask about the subject (e.g., Explain Pythagoras theorem)..." autocomplete="off" maxlength="1000" required />
       <button type="submit">Ask ✨</button>
     </form>
-    <p class="ai-note">Answers come from an AI model and use the subject name, not the book text. Check important facts with your textbook.</p>
+    <p class="ai-note">Questions are processed by <strong>Google Gemini</strong> using only the book title, subject and standard — not the book text. Do not share personal info. Check important facts with your textbook.</p>
   </aside>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Click Book server.
 
-Serves the site and gives it a small backend:
-  - saves student book requests
+Serves the site and gives it a small local preview backend:
+  - saves student book requests locally (data/requests.json)
   - lets the creator sign in, read requests and upload books
-  - emails mishraaashu505@gmail.com when a request or book arrives
+  - optionally sends email notices when SMTP_USER, SMTP_PASS and MAIL_TO are set
 
 Run:  python server.py
 Then open http://127.0.0.1:5173
@@ -38,14 +38,15 @@ PORT = int(os.environ.get("CLICKBOOK_PORT", "5173"))
 MAX_UPLOAD = 25 * 1024 * 1024
 COOKIE_NAME = "clickbook_session"
 
-# Set these before you start the server to get mail.
-# Gmail needs an "app password": Google Account -> Security -> App passwords.
-ADMIN_PASSWORD = os.environ.get("CLICKBOOK_PASSWORD", "clickbook-admin")
+# Set CLICKBOOK_PASSWORD before starting the server to pick your own local password.
+# Mail is optional. Gmail needs an "app password": Google Account -> Security -> App passwords.
+_ENV_PASSWORD = os.environ.get("CLICKBOOK_PASSWORD", "").strip()
+ADMIN_PASSWORD = _ENV_PASSWORD or secrets.token_urlsafe(12)
 SMTP_HOST = os.environ.get("SMTP_HOST", "smtp.gmail.com")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
-SMTP_USER = os.environ.get("SMTP_USER", "mishraaashu505@gmail.com")
+SMTP_USER = os.environ.get("SMTP_USER", "").strip()
 SMTP_PASS = os.environ.get("SMTP_PASS", "")
-MAIL_TO = os.environ.get("MAIL_TO", "mishraaashu505@gmail.com")
+MAIL_TO = os.environ.get("MAIL_TO", "").strip()
 
 ALLOWED_FILES = {".pdf", ".epub"}
 
@@ -82,8 +83,8 @@ def now_iso():
 
 # ---------------------------------------------------------------- mail
 def notify(subject, body):
-    if not SMTP_PASS:
-        print(f"[mail skipped - no SMTP_PASS] {subject}")
+    if not (SMTP_PASS and SMTP_USER and MAIL_TO):
+        print(f"[mail skipped - set SMTP_USER, SMTP_PASS and MAIL_TO] {subject}")
         return
     message = EmailMessage()
     message["From"] = SMTP_USER
@@ -392,10 +393,10 @@ def main():
     if not BOOKS_FILE.exists():
         save_json(BOOKS_FILE, [])
 
-    if ADMIN_PASSWORD == "clickbook-admin":
-        print("WARNING: using the starter password. Set CLICKBOOK_PASSWORD to change it.")
-    if not SMTP_PASS:
-        print("Mail is off. Set SMTP_PASS to an app password to get email notices.")
+    if not _ENV_PASSWORD:
+        print(f"No CLICKBOOK_PASSWORD set. Generated one-time local desk password: {ADMIN_PASSWORD}")
+    if not (SMTP_PASS and SMTP_USER and MAIL_TO):
+        print("Mail is off. Set SMTP_USER, SMTP_PASS and MAIL_TO to get email notices.")
 
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"Click Book is running at http://{HOST}:{PORT}")

@@ -1,4 +1,4 @@
--- Click Book mail notice (already applied to the project).
+-- Click Book mail notice.
 -- Each new request calls the Resend email API through pg_net.
 --
 -- Secrets kept in Supabase Vault:
@@ -7,7 +7,7 @@
 --
 -- To change the address later:
 --   select vault.update_secret((select id from vault.secrets where name = 'clickbook_mail_to'),
---                              'new-address@gmail.com');
+--                              'new-address@example.com');
 --
 -- To change the key later:
 --   select vault.update_secret((select id from vault.secrets where name = 'clickbook_resend_key'),
@@ -19,6 +19,7 @@ create or replace function public.notify_request_email()
 returns trigger
 language plpgsql
 security definer
+set search_path = public
 as $$
 declare
   api_key text;
@@ -30,10 +31,9 @@ begin
 
   select decrypted_secret into mail_to
   from vault.decrypted_secrets where name = 'clickbook_mail_to' limit 1;
-  mail_to := coalesce(mail_to, 'aashutoshmishra2008@gmail.com');
 
-  -- No key: skip mail, keep the request.
-  if api_key is null then
+  -- Skip mail cleanly when either Vault secret is missing (no hardcoded personal email).
+  if api_key is null or btrim(api_key) = '' or mail_to is null or btrim(mail_to) = '' then
     return new;
   end if;
 
@@ -45,9 +45,15 @@ begin
 
   body := jsonb_build_object(
     'from', 'Click Book <onboarding@resend.dev>',
-    'to', jsonb_build_array(mail_to),
+    'to', jsonb_build_array(btrim(mail_to)),
     'subject', 'Click Book: new request from ' || new.name,
-    'text', 'Student: ' || new.name || E'\nStandard: ' || new.standard || E'\nPurpose: ' || new.purpose || E'\nBook asked: ' || coalesce(new.book_title, 'not given') || E'\nTime: ' || new.created_at
+    'text',
+      'Student: ' || new.name ||
+      E'\nStandard: ' || new.standard ||
+      E'\nPurpose: ' || new.purpose ||
+      E'\nContact: ' || coalesce(new.contact, 'not given') ||
+      E'\nBook asked: ' || coalesce(new.book_title, 'not given') ||
+      E'\nTime: ' || new.created_at
   );
 
   perform net.http_post(
