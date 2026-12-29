@@ -122,10 +122,10 @@ const COPY = {
   },
   requestLede: {
     classic:
-      "Fill in the three details below. Our librarian desk checks your standard against the shelf and replies with the book title and the collection point.",
-    genz: "3 quick details, that's it. the librarian desk checks the shelf for your standard and hits you back with the book + pickup spot. 💜",
+      "Fill in the details below. Our librarian desk checks your standard against the shelf and replies to your email or phone with the book title and pickup details.",
+    genz: "drop your details. the librarian desk checks the shelf for your standard and replies to your email or phone with the book + pickup details. 💜",
     alpha:
-      "Fill in three little things. ✏️ Our librarian finds your book and tells you where to pick it up. 🎒",
+      "Fill in these details! ✏️ Our librarian finds your book and replies to your email or phone with pickup details. 🎒",
   },
   shelfTitle: {
     classic: "Books on offer",
@@ -622,6 +622,7 @@ const messages = {
   name: "Please write your full name.",
   standard: "Please select your standard.",
   purpose: "Please select a purpose.",
+  contact: "Please write an email address or phone number so we can reply.",
 };
 
 function setError(field, message) {
@@ -688,7 +689,7 @@ function renderTurnstile() {
 
 renderTurnstile();
 
-["name", "standard", "purpose"].forEach((field) => {
+["name", "standard", "purpose", "contact"].forEach((field) => {
   const input = document.getElementById(field);
   input.addEventListener("blur", () => validate(field));
   input.addEventListener("input", () => {
@@ -696,7 +697,7 @@ renderTurnstile();
   });
 });
 
-function showSuccess(name, standard, purpose, book, saved) {
+function showSuccess(name, standard, purpose, book, contact, saved) {
   const bookLine = book
     ? `We will look for “${book}”.`
     : "We will match the required book for your standard.";
@@ -705,7 +706,7 @@ function showSuccess(name, standard, purpose, book, saved) {
     `Thank you, ${name}. Your request for ${standard} (${purpose.toLowerCase()}) is noted. ` +
     bookLine +
     (saved
-      ? " The librarian desk will reply at the collection point within two working days."
+      ? ` The librarian desk will reply to ${contact} within two working days.`
       : " Demo mode: this request was not sent because the backend is not connected yet.");
 
   success.hidden = false;
@@ -715,7 +716,7 @@ function showSuccess(name, standard, purpose, book, saved) {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  const fields = ["name", "standard", "purpose"];
+  const fields = ["name", "standard", "purpose", "contact"];
   const valid = fields.map(validate).every(Boolean);
 
   if (!valid) {
@@ -731,6 +732,12 @@ form.addEventListener("submit", async (event) => {
   const name = document.getElementById("name").value.trim();
   const standard = document.getElementById("standard").value;
   const purpose = document.getElementById("purpose").value;
+  const contact = document.getElementById("contact").value.trim();
+  if (contact.length < 5 || contact.length > 120) {
+    setError("contact", "Please write a valid email address or phone number.");
+    document.getElementById("contact").focus();
+    return;
+  }
   const book = document.getElementById("book").value.trim();
 
   submitButton.disabled = true;
@@ -743,6 +750,7 @@ form.addEventListener("submit", async (event) => {
       name,
       standard,
       purpose,
+      contact,
       book_title: book || null,
     });
 
@@ -765,7 +773,7 @@ form.addEventListener("submit", async (event) => {
   resetCaptcha();
   /* The form reset clears the select; keep the class the student picked. */
   if (formStandard && chosenStandard) formStandard.value = chosenStandard;
-  showSuccess(name, standard, purpose, book, saved);
+  showSuccess(name, standard, purpose, book, contact, saved);
   if (saved) refreshStatsEverywhere();
 });
 
@@ -975,7 +983,7 @@ function openAiDrawer(bookTitle, bookMeta) {
   aiBookMeta.textContent = aiBook.meta;
   aiHistory = [];
   aiChatFeed.innerHTML = "";
-  addAiMessage("bot", `Hi! I am Click Book AI. Ask me any doubt from “${aiBook.title}” (${aiBook.meta}).`);
+  addAiMessage("bot", `Hi! I am Click Book AI. Ask me a question about the subject of “${aiBook.title}” (${aiBook.meta}). I do not have the book text, so I answer from general knowledge.`);
   aiLastFocus = document.activeElement;
   aiDrawer.classList.remove("hidden");
   aiDrawer.removeAttribute("inert");

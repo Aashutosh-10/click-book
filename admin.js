@@ -129,7 +129,7 @@ async function refreshStatsBar() {
 async function loadRequests() {
   const { data, error } = await db
     .from("requests")
-    .select("id, name, standard, purpose, book_title, status, created_at")
+    .select("id, name, standard, purpose, contact, book_title, status, created_at")
     .order("created_at", { ascending: false })
     .limit(100);
 
@@ -151,7 +151,7 @@ async function loadRequests() {
       <table class="request-table">
         <thead>
           <tr>
-            <th>Date</th><th>Student</th><th>Standard</th>
+            <th>Date</th><th>Student</th><th>Contact</th><th>Standard</th>
             <th>Purpose</th><th>Book asked</th><th>Status</th><th>Action</th>
           </tr>
         </thead>
@@ -161,6 +161,7 @@ async function loadRequests() {
               (row) => `<tr>
                 <td>${formatDate(row.created_at)}</td>
                 <td>${escapeHtml(row.name)}</td>
+                <td>${row.contact ? escapeHtml(row.contact) : "—"}</td>
                 <td>${escapeHtml(row.standard)}</td>
                 <td>${escapeHtml(row.purpose)}</td>
                 <td>${row.book_title ? escapeHtml(row.book_title) : "—"}</td>
@@ -804,6 +805,7 @@ async function restoreBackup(file) {
     for (const row of newRequests) {
       const payload = {
         name: row.name,
+        contact: row.contact ?? null,
         standard: row.standard,
         purpose: row.purpose,
         book_title: row.book_title ?? null,

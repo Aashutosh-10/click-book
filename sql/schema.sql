@@ -6,6 +6,7 @@ create table if not exists public.requests (
   name text not null,
   standard text not null,
   purpose text not null,
+  contact text,
   book_title text,
   status text not null default 'new',
   created_at timestamptz not null default now()
@@ -24,6 +25,11 @@ alter table public.requests drop constraint if exists requests_purpose_len;
 alter table public.requests add constraint requests_purpose_len
   check (char_length(btrim(purpose)) between 2 and 500);
 
+alter table public.requests add column if not exists contact text;
+alter table public.requests drop constraint if exists requests_contact_len;
+alter table public.requests add constraint requests_contact_len
+  check (contact is null or char_length(btrim(contact)) between 5 and 120);
+
 alter table public.requests drop constraint if exists requests_book_title_len;
 alter table public.requests add constraint requests_book_title_len
   check (book_title is null or char_length(btrim(book_title)) between 1 and 200);
@@ -37,7 +43,8 @@ alter table public.requests drop constraint if exists chk_request_lengths;
 alter table public.requests add constraint chk_request_lengths
   check (
     char_length(name) <= 100
-    and char_length(coalesce(purpose, '')) <= 200
+    and     char_length(coalesce(purpose, '')) <= 200
+    and char_length(coalesce(contact, '')) <= 120
     and char_length(coalesce(book_title, '')) <= 200
   );
 
@@ -113,6 +120,19 @@ $$;
 revoke all on function public.public_stats() from public;
 grant execute on function public.public_stats() to anon, authenticated;
 
+-- Only the librarian email can read or change data. Other signed-in accounts get nothing.
+create or replace function public.is_librarian()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(auth.jwt() ->> 'email', '') = 'mishraaashu505@gmail.com';
+$$;
+revoke all on function public.is_librarian() from public;
+grant execute on function public.is_librarian() to authenticated;
+
 alter table public.requests enable row level security;
 alter table public.books enable row level security;
 alter table public.links enable row level security;
@@ -127,6 +147,7 @@ create policy "requests_insert_anyone"
     char_length(btrim(name)) between 2 and 100
     and char_length(standard) between 1 and 40
     and char_length(btrim(purpose)) between 2 and 500
+    and contact is not null and char_length(btrim(contact)) between 5 and 120
     and (book_title is null or char_length(btrim(book_title)) between 1 and 200)
     and status = 'new'
     and created_at > now() - interval '1 minute'
@@ -139,9 +160,11 @@ create policy "requests_insert_librarian"
   on public.requests for insert
   to authenticated
   with check (
-    char_length(btrim(name)) between 2 and 100
+    public.is_librarian()
+    and char_length(btrim(name)) between 2 and 100
     and char_length(standard) between 1 and 40
     and char_length(btrim(purpose)) between 2 and 500
+    and (contact is null or char_length(btrim(contact)) between 5 and 120)
     and (book_title is null or char_length(btrim(book_title)) between 1 and 200)
   );
 
@@ -149,25 +172,26 @@ create policy "requests_insert_librarian"
 revoke all on public.requests from anon;
 grant insert on public.requests to anon;
 
--- Only the signed-in librarian (creator) can read requests.
+-- Only the librarian account can read or change requests.
+-- Other signed-in accounts get nothing, even if Supabase sign-ups are open.
 drop policy if exists "requests_read_librarian" on public.requests;
 create policy "requests_read_librarian"
   on public.requests for select
   to authenticated
-  using (true);
+  using (public.is_librarian());
 
 drop policy if exists "requests_update_librarian" on public.requests;
 create policy "requests_update_librarian"
   on public.requests for update
   to authenticated
-  using (true);
+  using (public.is_librarian());
 
 -- The librarian can delete old or finished requests.
 drop policy if exists "requests_delete_librarian" on public.requests;
 create policy "requests_delete_librarian"
   on public.requests for delete
   to authenticated
-  using (true);
+  using (public.is_librarian());
 
 -- Everyone can see the shelf.
 drop policy if exists "books_read_all" on public.books;
@@ -181,8 +205,8 @@ drop policy if exists "books_write_librarian" on public.books;
 create policy "books_write_librarian"
   on public.books for all
   to authenticated
-  using (true)
-  with check (true);
+  using (public.is_librarian())
+  with check (public.is_librarian());
 
 -- Everyone can see the learn and play links.
 drop policy if exists "links_read_all" on public.links;
@@ -196,8 +220,8 @@ drop policy if exists "links_write_librarian" on public.links;
 create policy "links_write_librarian"
   on public.links for all
   to authenticated
-  using (true)
-  with check (true);
+  using (public.is_librarian())
+  with check (public.is_librarian());
 
 -- Storage bucket for book files (PDF, EPUB) and PDF cover images (WebP).
 -- Limits: 50 MB per file, PDF, EPUB or WebP only.
@@ -218,7 +242,8 @@ create policy "book_files_librarian_write"
   on storage.objects for insert
   to authenticated
   with check (
-    bucket_id = 'book-files'
+    public.is_librarian()
+    and bucket_id = 'book-files'
     and (metadata->>'mimetype') in ('application/pdf', 'application/epub+zip', 'image/webp')
     and coalesce((metadata->>'size')::bigint, 0) <= 52428800
   );
@@ -227,4 +252,4 @@ drop policy if exists "book_files_librarian_delete" on storage.objects;
 create policy "book_files_librarian_delete"
   on storage.objects for delete
   to authenticated
-  using (bucket_id = 'book-files');
+  using (public.is_librarian() and bucket_id = 'book-files');

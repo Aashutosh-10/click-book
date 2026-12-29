@@ -168,14 +168,14 @@
           <span class="sticker sticker-alpha sticker-tape">all free 🎁</span>
           <h2 data-copy="requestTitle">Ask for your book</h2>
           <p data-copy="requestLede">
-            Fill in the three details below. Our librarian desk checks your
-            standard against the shelf and replies with the book title and
-            the collection point.
+            Fill in the details below. Our librarian desk checks your standard
+            against the shelf and replies to your email or phone with the book
+            title and pickup details.
           </p>
           <ul class="ticks">
             <li>Free for every enrolled student</li>
             <li>One required book per standard, per term</li>
-            <li>Answer within two working days</li>
+            <li>Reply by email or phone within two working days</li>
           </ul>
         </div>
 
@@ -214,6 +214,12 @@
               <option>Reference only</option>
             </select>
             <p class="error" data-error-for="purpose"></p>
+          </div>
+
+          <div class="field">
+            <label for="contact">Email or phone</label>
+            <input id="contact" name="contact" type="text" placeholder="e.g. ananya@email.com or 98XXXXXXXX" autocomplete="email" required />
+            <p class="error" data-error-for="contact"></p>
           </div>
 
           <div class="field">
@@ -438,20 +444,20 @@
     </div>
 
     <div class="ai-quick-chips">
-      <button type="button" class="ai-chip" data-prompt="Summarize the most important formulas and theorems in this book for board exams.">📐 Key Formulas</button>
+      <button type="button" class="ai-chip" data-prompt="Summarize the most important formulas and theorems for this subject for board exams.">📐 Key Formulas</button>
       <button type="button" class="ai-chip" data-prompt="Create a 5-question MCQ practice quiz with answers at the end.">📝 5-Q Quiz</button>
       <button type="button" class="ai-chip" data-prompt="Explain the hardest concepts in simple Hinglish for quick revision.">🗣️ Hinglish Revision</button>
     </div>
 
     <div id="ai-chat-feed" class="ai-chat-feed" aria-live="polite">
-      <div class="ai-msg bot">Hi! Pick a quick action above or ask any doubt from this book.</div>
+      <div class="ai-msg bot">Hi! Pick a quick action above or ask a question about this subject.</div>
     </div>
 
     <form id="ai-chat-form" class="ai-chat-form">
-      <input type="text" id="ai-user-input" placeholder="Ask a doubt (e.g., Explain Pythagoras theorem)..." autocomplete="off" maxlength="1000" required />
+      <input type="text" id="ai-user-input" placeholder="Ask about the subject (e.g., Explain Pythagoras theorem)..." autocomplete="off" maxlength="1000" required />
       <button type="submit">Ask ✨</button>
     </form>
-    <p class="ai-note">Answers come from a free AI model. Check important facts with your textbook.</p>
+    <p class="ai-note">Answers come from an AI model and use the subject name, not the book text. Check important facts with your textbook.</p>
   </aside>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

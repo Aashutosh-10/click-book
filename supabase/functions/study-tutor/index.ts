@@ -1,7 +1,7 @@
-// Click Book AI study tutor.
-// The page calls this function with the book details and the student question.
-// AI keys stay here on the server. GEMINI_API_KEY must be set in Supabase secrets.
-// If the key is missing or Gemini fails, the function tries free keyless services.
+// Click Book AI study helper.
+// The page calls this function with the book title, subject, standard and the student question.
+// AI keys stay on the server. GEMINI_API_KEY must be set in Supabase secrets.
+// Questions go only to Gemini. There are no free keyless fallback services.
 // Each request is logged to public.ai_usage_logs and limited per IP.
 
 const corsHeaders = {
@@ -25,15 +25,12 @@ function clean(value: unknown, max: number) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
+// Supabase's proxy sets sb-forwarded-for itself and replaces client values.
+// Use only that header, so a client cannot fake its IP.
 function clientIp(req: Request) {
-  const forwarded = req.headers.get("x-forwarded-for") || "";
+  const forwarded = req.headers.get("sb-forwarded-for") || "";
   const first = forwarded.split(",")[0].trim();
-  const ip =
-    req.headers.get("cf-connecting-ip") ||
-    req.headers.get("x-real-ip") ||
-    first ||
-    "unknown";
-  return ip.slice(0, 100);
+  return (first || "unknown").slice(0, 100);
 }
 
 // Admin REST helpers for ai_usage_logs (service_role key only).
@@ -132,7 +129,9 @@ Deno.serve(async (req) => {
 
   const systemPrompt = [
     "You are Click Book AI, a friendly, concise Indian school & college tutor.",
-    `The student is studying "${bookTitle}" (${subject}) for ${standard}.`,
+    `The student is studying \"${bookTitle}\" (${subject}) for ${standard}.`,
+    "You do NOT have the text of the book. You only know the title, subject and standard.",
+    "Never claim to quote the book or to see its pages. If the student asks about a page, exercise or figure, say that you cannot see the book and help with the topic instead.",
     "Give clear, accurate, syllabus-aligned explanations, formulas, or practice questions.",
     "Keep answers structured and easy to read on mobile.",
     "Use simple English unless the student asks for Hinglish or another language.",
@@ -140,68 +139,42 @@ Deno.serve(async (req) => {
     "If you are not sure about a fact, say that clearly.",
   ].join(" ");
 
-  // 1) Gemini, using the GEMINI_API_KEY secret.
+  // Only Gemini is used. No other service receives the student question.
   const apiKey = Deno.env.get("GEMINI_API_KEY");
-  if (apiKey) {
-    try {
-      const model = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: [...history, { role: "user", content: question }].map((m: any) => ({
-              role: m.role === "assistant" ? "model" : "user",
-              parts: [{ text: m.content }],
-            })),
-            generationConfig: { maxOutputTokens: 900, temperature: 0.4 },
-          }),
-        }
-      );
-      if (res.ok) {
-        const data = await res.json();
-        const reply = (data?.candidates?.[0]?.content?.parts || [])
-          .map((p: any) => p.text || "")
-          .join("")
-          .trim();
-        if (reply) return json({ reply });
-      }
-    } catch (_error) {
-      /* fall through to the free services */
-    }
+  if (!apiKey) {
+    console.error("GEMINI_API_KEY is not set");
+    return json({ error: "The AI helper is not set up yet. Please try again later." }, 503);
   }
 
-  // 2) Free keyless text services, tried in order.
-  const messages = [
-    { role: "system", content: systemPrompt },
-    ...history,
-    { role: "user", content: question },
-  ];
-  const providers = [
-    { url: "https://text.pollinations.ai/openai", body: { model: "openai-fast", messages } },
-    { url: "https://api.apiaifree.com/v1/chat/completions", body: { messages } },
-  ];
-
-  for (const provider of providers) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 28000);
-      const res = await fetch(provider.url, {
+  try {
+    const model = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(provider.body),
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-      if (!res.ok) continue;
-      const data = await res.json();
-      const reply = data?.choices?.[0]?.message?.content;
-      if (reply && String(reply).trim()) return json({ reply: String(reply).trim() });
-    } catch (_error) {
-      /* try the next provider */
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [...history, { role: "user", content: question }].map((m: any) => ({
+            role: m.role === "assistant" ? "model" : "user",
+            parts: [{ text: m.content }],
+          })),
+          generationConfig: { maxOutputTokens: 900, temperature: 0.4 },
+        }),
+      }
+    );
+    if (!res.ok) {
+      console.error("gemini failed", res.status);
+      return json({ error: "AI is busy. Please try again in a minute." }, 503);
     }
+    const data = await res.json();
+    const reply = (data?.candidates?.[0]?.content?.parts || [])
+      .map((p: any) => p.text || "")
+      .join("")
+      .trim();
+    if (reply) return json({ reply });
+  } catch (error) {
+    console.error("gemini request failed", String(error));
   }
 
   return json({ error: "AI is busy. Please try again in a minute." }, 503);
