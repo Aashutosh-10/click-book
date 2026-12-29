@@ -147,32 +147,43 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const model = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [...history, { role: "user", content: question }].map((m: any) => ({
-            role: m.role === "assistant" ? "model" : "user",
-            parts: [{ text: m.content }],
-          })),
-          generationConfig: { maxOutputTokens: 900, temperature: 0.4 },
-        }),
-      }
+    const preferred = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
+    // If a model name is removed by Google, try the moving "latest" name.
+    const models = [preferred, "gemini-flash-lite-latest"].filter(
+      (m, i, a) => a.indexOf(m) === i
     );
-    if (!res.ok) {
-      console.error("gemini failed", res.status);
-      return json({ error: "AI is busy. Please try again in a minute." }, 503);
+    for (const model of models) {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [...history, { role: "user", content: question }].map((m: any) => ({
+              role: m.role === "assistant" ? "model" : "user",
+              parts: [{ text: m.content }],
+            })),
+            generationConfig: { maxOutputTokens: 900, temperature: 0.4 },
+          }),
+        }
+      );
+      if (res.status === 404) {
+        console.error("gemini model missing", model);
+        continue;
+      }
+      if (!res.ok) {
+        console.error("gemini failed", res.status);
+        return json({ error: "AI is busy. Please try again in a minute." }, 503);
+      }
+      const data = await res.json();
+      const reply = (data?.candidates?.[0]?.content?.parts || [])
+        .map((p: any) => p.text || "")
+        .join("")
+        .trim();
+      if (reply) return json({ reply });
+      break;
     }
-    const data = await res.json();
-    const reply = (data?.candidates?.[0]?.content?.parts || [])
-      .map((p: any) => p.text || "")
-      .join("")
-      .trim();
-    if (reply) return json({ reply });
   } catch (error) {
     console.error("gemini request failed", String(error));
   }
