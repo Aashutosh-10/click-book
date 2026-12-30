@@ -241,16 +241,6 @@ function getAllowedFileOrigins() {
   } catch (error) {
     /* ignore invalid URL */
   }
-  if (Array.isArray(config.allowedFileOrigins)) {
-    config.allowedFileOrigins.forEach((item) => {
-      try {
-        const parsed = new URL(item);
-        if (parsed.protocol === "https:") origins.add(parsed.origin.toLowerCase());
-      } catch (error) {
-        /* ignore invalid URL */
-      }
-    });
-  }
   return origins;
 }
 

@@ -8,10 +8,6 @@ window.CLICK_BOOK_CONFIG = {
   /* Use Cloudflare Turnstile's official always-pass test key in staging:
      1x00000000000000000000AA (site key) + 1x0000000000000000000000000000000AA (secret). */
   turnstileSiteKey: "1x00000000000000000000AA",
-  /* Optional HTTPS origin for a staging Cloudflare R2 Worker */
-  allowedFileOrigins: [],
   /* Shared contact email shown in the Privacy & Copyright section */
-  contactEmail: "",
-  /* Optional staging Cloudflare R2 Worker URL (https://...). Leave "" to use Supabase Storage. */
-  r2WorkerUrl: "",
+  contactEmail: "aashutoshmishra2008@gmail.com",
 };
