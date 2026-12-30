@@ -4,7 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Click Book — Free Books for Every Student</title>
-  <meta name="description" content="Click Book gives students their required books for free. Enter your name, standard and purpose, and we find the book." />
+  <meta name="description" content="Click Book gives students their required books for free. Enter your name, standard, purpose and contact, and we help you get the book." />
+  <link rel="canonical" href="https://click-book.onrender.com/" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/data/icon-192.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Click Book — Free Books for Every Student" />
+  <meta property="og:description" content="Free required textbooks, study links and AI study help for school and college students." />
+  <meta property="og:url" content="https://click-book.onrender.com/" />
+  <meta property="og:image" content="https://click-book.onrender.com/data/icon-512.png" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Click Book — Free Books for Every Student" />
+  <meta name="twitter:description" content="Free required textbooks, study links and AI study help for school and college students." />
+  <meta name="twitter:image" content="https://click-book.onrender.com/data/icon-512.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500&family=Archivo+Black&family=Space+Grotesk:wght@400;500;700&family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -40,7 +51,10 @@
         </span>
       </a>
       <div class="header-tools">
-        <nav class="site-nav" aria-label="Main">
+        <button type="button" class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="mainNav" aria-label="Toggle navigation menu">
+          <span aria-hidden="true">☰</span>
+        </button>
+        <nav class="site-nav" id="mainNav" aria-label="Main">
           <a href="#how">How it works</a>
           <a href="#request">Request a book</a>
           <a href="#shelf">The shelf</a>
@@ -230,6 +244,7 @@
 
           <div class="field captcha-field">
             <div id="turnstileBox"></div>
+            <p class="turnstile-hint" id="turnstileHint" role="status">Loading security check…</p>
             <p class="error" data-error-for="captcha"></p>
           </div>
 
@@ -483,7 +498,7 @@
 
   <!-- AI Study Companion Drawer -->
   <div id="ai-drawer-backdrop" class="ai-drawer-backdrop hidden" aria-hidden="true"></div>
-  <aside id="ai-tutor-drawer" class="ai-drawer hidden" aria-hidden="true" inert aria-label="Click Book AI study helper">
+  <aside id="ai-tutor-drawer" class="ai-drawer hidden" role="dialog" aria-modal="true" aria-labelledby="ai-book-title" aria-hidden="true" inert>
     <div class="ai-drawer-header">
       <div>
         <span class="ai-badge">✨ CLICK BOOK AI</span>
@@ -504,7 +519,7 @@
     </div>
 
     <form id="ai-chat-form" class="ai-chat-form">
-      <input type="text" id="ai-user-input" placeholder="Ask about the subject (e.g., Explain Pythagoras theorem)..." autocomplete="off" maxlength="1000" required />
+      <input type="text" id="ai-user-input" placeholder="Ask about this subject..." autocomplete="off" maxlength="1000" required />
       <button type="submit">Ask ✨</button>
     </form>
     <p class="ai-note">Questions are processed by <strong>Google Gemini</strong> using only the book title, subject and standard — not the book text. Do not share personal info. Check important facts with your textbook.</p>

@@ -95,11 +95,12 @@ required). To stretch that space as far as possible:
 
 - **Build Command:** `node build_config.js --require-env`
 - **Publish Directory:** `.`
-- **Environment Variables:**
+- **Render Environment Variables:**
   - `SUPABASE_URL` = your Supabase project URL
   - `SUPABASE_ANON_KEY` = your Supabase anon (public) key
   - `TURNSTILE_SITE_KEY` = optional; falls back to `config.js`
   - `CONTACT_EMAIL` = optional shared email shown in the Privacy & Copyright section (defaults to `aashutoshmishra2008@gmail.com` in `config.js`)
+- **Security Headers:** copy the header rules in `_headers` into **Render → your Static Site → Headers** (Render Static Sites configures headers in the Dashboard rather than auto-reading `_headers`).
 
 ## Supabase Edge Function Secrets
 
