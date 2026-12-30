@@ -141,7 +141,7 @@
           <input id="bookSourceName" type="text" placeholder="e.g. Original Notes, OpenStax, NCERT" />
         </div>
         <div class="field">
-          <label for="bookSourceUrl">Official source URL <span class="optional">(optional)</span></label>
+          <label for="bookSourceUrl">Official source URL <span class="optional">(optional, or needed when there is no file)</span></label>
           <input id="bookSourceUrl" type="url" placeholder="https://..." />
         </div>
         <div class="field">
@@ -161,7 +161,8 @@
           <label for="book-file">Book file (PDF or EPUB)</label>
           <input type="file" id="book-file" accept=".pdf,.epub,application/pdf,application/epub+zip" multiple />
           <div id="batch-upload-progress" class="batch-progress hidden"></div>
-          <p class="admin-count">For a PDF, page 1 becomes a small cover image on the shelf. EPUB books get a book icon. Pick many files to add them in one batch; each file uses its own file name as the title.</p>
+          <p class="admin-count">For a PDF, page 1 becomes a small cover image on the shelf. EPUB books get a book icon. Pick many files to add them in one batch; each file uses its own file name as the title. Leave the file empty and add an official source URL below to make a link-only book (no storage used).</p>
+          <p class="admin-count storage-warn" id="fileSizeWarning" role="status" hidden></p>
         </div>
         <button class="btn btn-primary btn-wide" type="submit" id="bookSubmit">Add to shelf</button>
         <p class="error admin-error" id="bookError" role="alert"></p>
@@ -249,9 +250,9 @@
     </section>
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
   <script src="config.js"></script>
   <script src="admin.js"></script>
 </body>

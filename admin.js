@@ -19,6 +19,7 @@ const bookError = document.getElementById("bookError");
 const bookSubmit = document.getElementById("bookSubmit");
 const bookFileInput = document.getElementById("book-file");
 const batchProgress = document.getElementById("batch-upload-progress");
+const fileSizeWarning = document.getElementById("fileSizeWarning");
 const statPendingReqs = document.getElementById("stat-pending-reqs");
 const statTotalBooks = document.getElementById("stat-total-books");
 const statTotalLinks = document.getElementById("stat-total-links");
@@ -383,9 +384,10 @@ function renderAdminBooks() {
     row.append(textWrap);
 
     const fileHref = book.file_url ? safeBookUrl(book.file_url) : null;
-    if (fileHref) {
-      const link = el("a", "", "File");
-      link.href = fileHref;
+    const sourceHref = !fileHref && book.source_url ? safeUrl(book.source_url) : null;
+    if (fileHref || sourceHref) {
+      const link = el("a", "", fileHref ? "File" : "Official source");
+      link.href = fileHref || sourceHref;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       row.append(link);
@@ -1475,6 +1477,29 @@ linkAdminList.addEventListener("click", async (event) => {
 /* ---------- Add a book ---------- */
 const COVER_MAX_WIDTH = 300;
 const COVER_QUALITY = 0.7;
+const WARN_FILE_MB = 15;
+
+/* Warn before big uploads: the free storage is 1 GB. */
+function updateFileSizeWarning() {
+  if (!fileSizeWarning || !bookFileInput) return;
+  const files = Array.from(bookFileInput.files || []);
+  const big = files.filter((file) => file.size > WARN_FILE_MB * 1024 * 1024);
+  if (!big.length) {
+    fileSizeWarning.hidden = true;
+    fileSizeWarning.textContent = "";
+    return;
+  }
+  const totalMb = big.reduce((sum, file) => sum + file.size, 0) / (1024 * 1024);
+  fileSizeWarning.hidden = false;
+  fileSizeWarning.textContent =
+    `${big.length} file${big.length === 1 ? " is" : "s are"} over ${WARN_FILE_MB} MB ` +
+    `(${totalMb.toFixed(1)} MB in total). Large files use the 1 GB free storage fast. ` +
+    "Tip: compress the PDF first (print or save it at lower quality, or use a PDF compressor) and upload the smaller file.";
+}
+
+if (bookFileInput) {
+  bookFileInput.addEventListener("change", updateFileSizeWarning);
+}
 
 /* Page 1 of a PDF becomes a small WebP cover: max width 300px, quality 0.7. */
 async function makePdfCoverBlob(file) {
@@ -1620,6 +1645,10 @@ async function uploadOneBook({
     }
   }
 
+  if (!fileUrl && !sourceUrl) {
+    return `Add a PDF or EPUB file, or an official source URL for ${title}.`;
+  }
+
   const payload = {
     title,
     standard,
@@ -1674,6 +1703,12 @@ bookForm.addEventListener("submit", async (event) => {
   const cover = document.getElementById("bookCover").value;
   const files = Array.from(bookFileInput.files || []);
   const isBatch = files.length > 1;
+
+  if (!files.length && !sourceUrl) {
+    bookError.textContent =
+      "Add a PDF or EPUB file, or an official source URL to make a link-only book.";
+    return;
+  }
 
   if (!standard || (!isBatch && !title)) {
     bookError.textContent = isBatch

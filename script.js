@@ -513,6 +513,7 @@ function renderBooks(books, noteText) {
     }
 
     const fileHref = book.file_url ? safeBookUrl(book.file_url) : null;
+    const officialHref = !fileHref && book.source_url ? safeUrl(book.source_url) : null;
     const actions = document.createElement("div");
     actions.className = "book-actions-row";
     actions.append(
@@ -536,6 +537,14 @@ function renderBooks(books, noteText) {
           openBookReader({ ...book, file_url: fileHref }, link);
         });
       }
+      card.append(link);
+    } else if (officialHref) {
+      const link = document.createElement("a");
+      link.className = "book-link";
+      link.href = officialHref;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Open official source ↗";
       card.append(link);
     }
 
