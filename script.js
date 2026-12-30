@@ -7,9 +7,17 @@ const shelfSearch = document.getElementById("shelfSearch");
 const shelfFilter = document.getElementById("shelfFilter");
 const submitButton = form.querySelector("button[type=submit]");
 const turnstileBox = document.getElementById("turnstileBox");
+const turnstileHint = document.getElementById("turnstileHint");
 const captchaError = form.querySelector('[data-error-for="captcha"]');
 let turnstileToken = "";
 let turnstileWidgetId = null;
+let turnstileAttempts = 0;
+const BOOKS_CACHE_NAME = "click-book-books-v2";
+let booksLoaded = !document.getElementById("shelfGrid");
+let linksLoaded = false;
+let shelfBaseNote = "";
+const menuToggle = document.getElementById("menuToggle");
+const mainNav = document.getElementById("mainNav");
 const yourStandard = document.getElementById("yourStandard");
 const formStandard = document.getElementById("standard");
 const standardBarNote = document.getElementById("standardBarNote");
@@ -508,9 +516,12 @@ function renderBooks(books, noteText) {
     actions.className = "book-actions-row";
     actions.append(
       makeAskAiButton(),
-      makeSaveButton(bookSaveKey(book), savedBooks, SAVED_BOOKS_KEY, "★ Saved", "☆ Save"),
-      makeReportLink({ title: book.title, url: fileHref, kind: "book" })
+      makeSaveButton(bookSaveKey(book), savedBooks, SAVED_BOOKS_KEY, "★ Saved", "☆ Save")
     );
+    if (fileHref && /\.pdf(?:[?#]|$)/i.test(fileHref) && "caches" in window) {
+      actions.append(makeSaveOfflineButton(fileHref, book.title));
+    }
+    actions.append(makeReportLink({ title: book.title, url: fileHref, kind: "book" }));
     card.append(actions);
 
     if (fileHref) {
@@ -541,10 +552,22 @@ function renderBooks(books, noteText) {
     shelfGrid.append(card);
   });
 
+  shelfBaseNote = noteText;
   shelfNote.textContent = noteText;
 }
 
 function renderShelfBase(standard) {
+  if (db && !booksLoaded) {
+    shelfGrid.innerHTML = "";
+    const loading = document.createElement("p");
+    loading.className = "shelf-empty shelf-loading";
+    loading.textContent = "Loading books for your class…";
+    shelfGrid.append(loading);
+    shelfBaseNote = "Loading the shelf…";
+    shelfNote.textContent = shelfBaseNote;
+    return;
+  }
+
   if (!standard) {
     if (allBooks.length) {
       renderBooks(
@@ -553,8 +576,8 @@ function renderShelfBase(standard) {
       );
     } else {
       shelfGrid.innerHTML = allSampleShelves.join("");
-      shelfNote.textContent =
-        "Showing the sample shelf. Pick your standard to see books for your class.";
+      shelfBaseNote = "Showing the sample shelf. Pick your standard to see books for your class.";
+      shelfNote.textContent = shelfBaseNote;
     }
     return;
   }
@@ -568,8 +591,8 @@ function renderShelfBase(standard) {
 
   if (sampleShelves[standard]) {
     shelfGrid.innerHTML = sampleShelves[standard].join("");
-    shelfNote.textContent =
-      `Showing sample books for ${standard}. Real books will appear here when the librarian adds them.`;
+    shelfBaseNote = `Showing sample books for ${standard}. Real books will appear here when the librarian adds them.`;
+    shelfNote.textContent = shelfBaseNote;
     return;
   }
 
@@ -579,7 +602,8 @@ function renderShelfBase(standard) {
     `No books for ${standard} yet. Send a request below and the librarian desk will add your book.`;
   shelfGrid.innerHTML = "";
   shelfGrid.append(empty);
-  shelfNote.textContent = "Books are added by the librarian desk.";
+  shelfBaseNote = "Books are added by the librarian desk.";
+  shelfNote.textContent = shelfBaseNote;
 }
 
 /* Resource-type filter chips: Textbook, Notes, Practical/Lab, Question Bank, Official Link. */
@@ -652,8 +676,15 @@ function applyShelfSearch() {
           ? "Showing saved books only."
           : "Showing books for the selected type only.";
     }
-  } else if (empty) {
-    empty.remove();
+  } else {
+    if (empty) empty.remove();
+    if (shelfNote && shelfBaseNote) {
+      if (query) shelfNote.textContent = `Showing ${shown} match${shown === 1 ? "" : "es"} for “${raw}”.`;
+      else if (savedOnly && shelfType) shelfNote.textContent = `Showing saved books (${shown}).`;
+      else if (savedOnly) shelfNote.textContent = "Showing saved books only.";
+      else if (shelfType) shelfNote.textContent = `Showing ${shown} book${shown === 1 ? "" : "s"} for the selected type.`;
+      else shelfNote.textContent = shelfBaseNote;
+    }
   }
 }
 
@@ -684,6 +715,7 @@ function renderShelf(standard) {
 
 async function loadBooks() {
   if (!db) {
+    booksLoaded = true;
     renderShelf(chosenStandard);
     return;
   }
@@ -703,7 +735,9 @@ async function loadBooks() {
       .order("created_at", { ascending: false }));
   }
 
+  booksLoaded = true;
   if (error) {
+    renderShelf(shelfFilter ? shelfFilter.value : chosenStandard);
     shelfNote.textContent = "The shelf could not load right now.";
     return;
   }
@@ -741,6 +775,14 @@ function renderLinks(links, standard) {
     return;
   }
 
+  if (db && !linksLoaded) {
+    hideLinkGroups();
+    if (linkStandardNote) {
+      linkStandardNote.textContent = `Loading study links and games for ${standard}…`;
+    }
+    return;
+  }
+
   links.forEach((link) => {
     const href = safeUrl(link.url);
     if (!href || !groups[link.category]) return;
@@ -774,11 +816,8 @@ function renderLinks(links, standard) {
       const item = document.createElement("div");
       item.className = "link-item";
 
-      const card = document.createElement("a");
+      const card = document.createElement("div");
       card.className = "link-card";
-      card.href = link.href;
-      card.target = "_blank";
-      card.rel = "noopener noreferrer";
 
       const topRow = document.createElement("div");
       topRow.className = "link-card-top";
@@ -790,13 +829,20 @@ function renderLinks(links, standard) {
       saveBtn.setAttribute("aria-label", `Save ${link.title}`);
       topRow.append(tag, saveBtn);
 
+      const anchor = document.createElement("a");
+      anchor.className = "link-card-anchor";
+      anchor.href = link.href;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+
       const name = document.createElement("strong");
       name.textContent = link.title;
 
       const about = document.createElement("span");
       about.textContent = link.description || "";
 
-      card.append(topRow, name, about);
+      anchor.append(name, about);
+      card.append(topRow, anchor);
       item.append(card, makeReportLink({ title: link.title, url: link.href, kind: "link" }));
       grid.append(item);
     });
@@ -823,6 +869,7 @@ function renderLinks(links, standard) {
 
 async function loadLinks() {
   if (!db) {
+    linksLoaded = true;
     renderLinks([], chosenStandard);
     return;
   }
@@ -832,6 +879,7 @@ async function loadLinks() {
     .select("id, title, url, tag, description, category, standard, standards")
     .order("created_at", { ascending: true });
 
+  linksLoaded = true;
   if (error || !data) {
     /* If the table is not ready, the sample cards in the page stay for Standard 6 only. */
     if (chosenStandard === "Standard 6") {
@@ -950,20 +998,28 @@ function renderTurnstile() {
   if (!turnstileBox) return;
   const siteKey = config.turnstileSiteKey || "";
   if (!siteKey || siteKey === "YOUR_TURNSTILE_SITE_KEY") {
+    if (turnstileHint) turnstileHint.hidden = true;
     setCaptchaError("The security check is not set up yet. Please try again later.");
     return;
   }
   if (!window.turnstile || typeof window.turnstile.render !== "function") {
-    /* Script is still loading; try again shortly. */
-    setTimeout(renderTurnstile, 300);
+    /* Script is still loading; show a gentle hint if slow or blocked. */
+    turnstileAttempts += 1;
+    if (turnstileHint && turnstileAttempts >= 20) {
+      turnstileHint.textContent =
+        "Security check is slow or blocked. Disable ad-blockers for this site or reload the page.";
+    }
+    if (turnstileAttempts < 60) setTimeout(renderTurnstile, 300);
     return;
   }
+  if (turnstileHint) turnstileHint.hidden = true;
   turnstileWidgetId = window.turnstile.render(turnstileBox, {
     sitekey: siteKey,
     theme: "auto",
     callback: (token) => {
       turnstileToken = token;
       setCaptchaError("");
+      if (turnstileHint) turnstileHint.hidden = true;
     },
     "expired-callback": () => {
       turnstileToken = "";
@@ -1395,8 +1451,65 @@ document.querySelectorAll(".ai-chip").forEach((chip) => {
   });
 });
 
+/* ---------- Mobile navigation toggle ---------- */
+if (menuToggle && mainNav) {
+  const closeNav = () => {
+    mainNav.classList.remove("is-open");
+    menuToggle.setAttribute("aria-expanded", "false");
+  };
+  menuToggle.addEventListener("click", () => {
+    const open = mainNav.classList.toggle("is-open");
+    menuToggle.setAttribute("aria-expanded", String(open));
+  });
+  mainNav.querySelectorAll("a").forEach((link) => {
+    link.addEventListener("click", closeNav);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeNav();
+  });
+}
+
+/* ---------- Explicit "Save offline" button for PDF book cards ---------- */
+function makeSaveOfflineButton(url, title) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "save-btn save-offline-btn";
+  btn.textContent = "↓ Save offline";
+  btn.setAttribute("aria-label", `Save ${title} for offline reading`);
+
+  const markSaved = () => {
+    btn.classList.add("is-saved");
+    btn.textContent = "✓ Offline";
+    btn.disabled = false;
+  };
+
+  caches
+    .open(BOOKS_CACHE_NAME)
+    .then((cache) => cache.match(url))
+    .then((match) => {
+      if (match) markSaved();
+    })
+    .catch(() => {});
+
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    btn.textContent = "Saving…";
+    try {
+      const cache = await caches.open(BOOKS_CACHE_NAME);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await cache.put(url, res);
+      markSaved();
+      refreshOfflineCacheInfo();
+    } catch (error) {
+      btn.disabled = false;
+      btn.textContent = "Retry offline";
+    }
+  });
+  return btn;
+}
+
 /* ---------- Offline service worker & cache management ---------- */
-const BOOKS_CACHE_NAME = "click-book-books-v2";
 const offlineCacheInfo = document.getElementById("offlineCacheInfo");
 const clearOfflineBtn = document.getElementById("clearOfflineBtn");
 
