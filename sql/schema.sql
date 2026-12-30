@@ -218,23 +218,9 @@ alter table public.requests enable row level security;
 alter table public.books enable row level security;
 alter table public.links enable row level security;
 
--- Students should submit through the `request-book` Edge Function (which verifies Turnstile
--- server-side and rate-limits requests). This legacy anon policy is kept temporarily until
--- `request-book` is deployed and tested — see the cutover block at the bottom of this file.
-drop policy if exists "requests_insert_anyone" on public.requests;
-create policy "requests_insert_anyone"
-  on public.requests for insert
-  to anon
-  with check (
-    char_length(btrim(name)) between 2 and 100
-    and char_length(standard) between 1 and 40
-    and char_length(btrim(purpose)) between 2 and 200
-    and contact is not null and char_length(btrim(contact)) between 5 and 120
-    and (book_title is null or char_length(btrim(book_title)) between 1 and 200)
-    and status = 'new'
-    and created_at > now() - interval '1 minute'
-    and created_at < now() + interval '1 minute'
-  );
+-- Students submit only through the `request-book` Edge Function (which verifies Turnstile
+-- server-side and rate-limits requests). Direct anon inserts are blocked (cutover applied
+-- 30 Dec 2026): the old requests_insert_anyone policy and anon insert grant were removed.
 
 -- The signed-in librarian can also insert a request (used by backup restore).
 drop policy if exists "requests_insert_librarian" on public.requests;
@@ -250,9 +236,9 @@ create policy "requests_insert_librarian"
     and (book_title is null or char_length(btrim(book_title)) between 1 and 200)
   );
 
--- Anonymous users have no read/update/delete rights on requests.
+-- Anonymous users have no read/insert/update/delete rights on requests.
 revoke all on public.requests from anon;
-grant insert on public.requests to anon;
+drop policy if exists "requests_insert_anyone" on public.requests;
 
 -- Only librarian accounts can read or change requests.
 drop policy if exists "requests_read_librarian" on public.requests;
@@ -337,15 +323,15 @@ create policy "book_files_librarian_delete"
   using (public.is_librarian() and bucket_id = 'book-files');
 
 -- ---------------------------------------------------------------------------
--- POST-DEPLOYMENT CUTOVER (run ONLY after deploying & verifying `request-book`)
+-- POST-DEPLOYMENT CUTOVER (done on the live project, 30 Dec 2026)
 -- ---------------------------------------------------------------------------
--- Once the `request-book` Edge Function (with TURNSTILE_SECRET_KEY) is live
--- and you have verified that submitting the form on the live site works:
+-- The live form was tested first. Then this cutover was applied:
 --
 --   drop policy if exists "requests_insert_anyone" on public.requests;
 --   revoke insert on public.requests from anon;
 --
--- After that, direct anon inserts bypassing Turnstile are blocked completely.
+-- Direct anon inserts now fail with HTTP 401. The earlier policy block above is removed,
+-- so a rerun of this file will not reopen anon inserts.
 
 -- ---------------------------------------------------------------------------
 -- Auto-delete fulfilled requests after 30 days (pg_cron)
