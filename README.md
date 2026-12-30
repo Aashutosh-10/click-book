@@ -19,8 +19,10 @@ and emailed to the librarian desk.
   limit before saving.
 - **The shelf** — books added from the librarian desk (PDF or EPUB), with
   optional **source/permission badges**, WebP cover thumbnails for PDFs, live
-  search (title, subject, tags), **Saved for exams** bookmarks (`localStorage`),
-  an in-page PDF reader, and **Ask AI**.
+  search (title, subject, tags), resource-type filter chips (**All**, **Textbook**,
+  **Notes**, **Practical/Lab**, **Question Bank**, **Official Link**),
+  **Saved for exams** bookmarks (`localStorage`), an in-page PDF reader,
+  **Ask AI**, and a **Report a concern** link on each card.
 - **Your standard** — one header picker (`Standard 6` to `12`, `College — Year 1`
   to `3`) filters the shelf, request form, and Learn & play. Remembered on the
   device. Loose matching handles `Standard 10`, `Std 10`, `Class 10`, `Grade 10`,
@@ -37,9 +39,10 @@ and emailed to the librarian desk.
   opened books (`click-book-books-v2`, capped at 15 books) with a **Clear
   offline books** button and cached size display under the shelf.
 - **Learn and play** — free study links and optional brain games per standard.
-  Each link can be bookmarked locally. See `sql/links_extra.sql` for additional
-  curated official/free resources (MDN, CS50, freeCodeCamp, OpenStax, PhET,
-  StoryWeaver, Project Gutenberg, roadmap.sh).
+  Each link can be bookmarked locally, and a **Saved links** toggle shows only
+  bookmarked links. Each card has a **Report broken link** action. See
+  `sql/links_extra.sql` for additional curated official/free resources (MDN,
+  CS50, freeCodeCamp, OpenStax, PhET, StoryWeaver, Project Gutenberg, roadmap.sh).
 - **Privacy, retention & copyright** — plain-language section on the student
   page explaining collected data, access, 30-day fulfilled-request retention,
   Google Gemini AI usage, and how to report broken links, deletion requests, or
@@ -48,7 +51,9 @@ and emailed to the librarian desk.
   `public.is_librarian()` (backed by the `public.librarians` allowlist table),
   stats bar, request fulfillment/deletion, batch book upload with duplicate
   skipping, orphan file cleanup on failed DB insert, optional source/license
-  fields, paginated storage stats, unused file cleanup, link management,
+  fields, paginated storage stats (1 GB on Supabase Storage, or 10 GB when the
+  Cloudflare R2 Worker is set), unused file cleanup, a **Clean fulfilled > 30
+  days** button for the 30-day request retention, link management,
   authenticated link health checks (`check-links` with DNS SSRF checks and
   bounded concurrency), and `.zip` backup/restore (requests, books, links, book
   files, **and** WebP cover images).
@@ -69,7 +74,7 @@ and emailed to the librarian desk.
 | Part | Service |
 | --- | --- |
 | Static pages | Render Static Site |
-| Database, Auth, Storage | Supabase Postgres + Auth + `book-files` bucket |
+| Database, Auth, Storage | Supabase Postgres + Auth + `book-files` bucket (optional Cloudflare R2 for book files) |
 | Book requests | Edge Function `request-book` (Turnstile verify + atomic rate limit) |
 | AI study helper | Edge Function `study-tutor` → Google Gemini |
 | Link checker | Edge Function `check-links` (librarian-only, concurrency-limited, DNS SSRF guard) |
@@ -78,11 +83,19 @@ and emailed to the librarian desk.
 
 ### Cloudflare R2 Storage Upgrade (10× Free PDF Space)
 
-Supabase Postgres (500 MB free) is plenty for metadata, requests and links. A
-ready-to-deploy **Cloudflare R2** Worker scaffold lives in
-`workers/r2-storage/` (10 GB free, \$0 egress, streams uploads directly with
-`is_librarian()` auth). See `workers/r2-storage/README.md` for setup commands
-and `docs/STAGING.md` for setting up a separate free staging Supabase project.
+Supabase Postgres (500 MB free) is plenty for metadata, requests and links. The
+**Cloudflare R2** Worker in `workers/r2-storage/` stores book files (10 GB free,
+\$0 egress, streams uploads directly with `is_librarian()` auth).
+
+When Render has `R2_WORKER_URL` set, `admin.js` sends new uploads to the Worker
+(`PUT /upload/<name>`), reads usage from `GET /usage`, and deletes with
+`DELETE /files/<key>` using the signed-in librarian's Supabase token. Old
+Supabase `book-files` URLs stay readable during migration, and when
+`R2_WORKER_URL` is empty everything falls back to Supabase Storage. Add the
+Worker origin to `ALLOWED_FILE_ORIGINS` so browsers accept its PDF and cover
+URLs. The desk storage bar shows the 10 GB R2 quota when the Worker is active.
+See `workers/r2-storage/README.md` for setup commands and `docs/STAGING.md` for
+setting up a separate free staging Supabase project.
 
 ## Render Settings (Static Site)
 
@@ -94,6 +107,7 @@ and `docs/STAGING.md` for setting up a separate free staging Supabase project.
   - `TURNSTILE_SITE_KEY` = optional; falls back to `config.js`
   - `ALLOWED_FILE_ORIGINS` = optional comma-separated HTTPS origins for B2/R2 PDF/cover URLs
   - `CONTACT_EMAIL` = optional shared email shown in the Privacy & Copyright section
+  - `R2_WORKER_URL` = optional HTTPS URL of the Cloudflare R2 storage Worker; leave unset to use Supabase Storage
 
 ## Supabase Edge Function Secrets
 
@@ -124,7 +138,7 @@ supabase/functions/request-book/index.ts  Turnstile-verified request endpoint
 supabase/functions/study-tutor/index.ts   Gemini-only AI helper with atomic rate limit
 supabase/functions/check-links/index.ts   Librarian-only link health checker
 .github/workflows/supabase-backup.yml     Public catalog backup only (no student requests)
-workers/r2-storage/                       Cloudflare R2 Worker scaffold (10 GB free, $0 egress)
+workers/r2-storage/                       Cloudflare R2 storage Worker (10 GB free, $0 egress)
 config.staging.example.js                 Template for a separate staging Supabase project
 docs/STAGING.md                           Step-by-step staging environment setup guide
 ```

@@ -10,6 +10,7 @@
  *   TURNSTILE_SITE_KEY   -> public Cloudflare Turnstile site key
  *   ALLOWED_FILE_ORIGINS -> comma-separated extra HTTPS origins for B2/R2 files
  *   CONTACT_EMAIL        -> shared contact email for privacy/copyright requests
+ *   R2_WORKER_URL        -> HTTPS URL of the Cloudflare R2 storage Worker (book files)
  *
  * On your computer, with no env vars set, config.js keeps its local fallback
  * values, so "python server.py" works without any build step.
@@ -55,6 +56,7 @@ const key = (process.env.SUPABASE_ANON_KEY || "").trim();
 const envTurnstile = (process.env.TURNSTILE_SITE_KEY || "").trim();
 const envOrigins = (process.env.ALLOWED_FILE_ORIGINS || "").trim();
 const envContact = (process.env.CONTACT_EMAIL || "").trim();
+const envR2 = (process.env.R2_WORKER_URL || "").trim();
 
 if (Boolean(url) !== Boolean(key)) {
   console.error("Set both SUPABASE_URL and SUPABASE_ANON_KEY, or neither.");
@@ -86,6 +88,16 @@ const allowedFileOrigins = envOrigins
   : readExistingArray("allowedFileOrigins");
 const contactEmail = envContact || readExisting("contactEmail");
 
+/* R2 Worker URL must be HTTPS. An invalid value falls back to the existing value. */
+let r2WorkerUrl = readExisting("r2WorkerUrl");
+if (envR2) {
+  if (/^https:\/\//i.test(envR2)) {
+    r2WorkerUrl = envR2.replace(/\/+$/, "");
+  } else {
+    console.warn("R2_WORKER_URL is not an https:// URL. Keeping the old value.");
+  }
+}
+
 const content = `/* Click Book backend settings.
    Written by build_config.js during deployment. Do not edit by hand on the server.
    On Render the Supabase URL and anon key come from Environment Variables. */
@@ -98,6 +110,8 @@ window.CLICK_BOOK_CONFIG = {
   allowedFileOrigins: ${js(allowedFileOrigins)},
   /* Optional shared contact email shown in the Privacy & Copyright section. */
   contactEmail: ${js(contactEmail)},
+  /* Optional Cloudflare R2 Worker URL (https://...). Leave "" to keep using Supabase Storage. */
+  r2WorkerUrl: ${js(r2WorkerUrl)},
 };
 `;
 

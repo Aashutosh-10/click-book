@@ -280,6 +280,14 @@
             <button type="button" id="savedOnlyToggle" class="btn btn-ghost saved-toggle-btn" aria-pressed="false">Saved for exams (0)</button>
           </div>
         </div>
+        <div class="type-chips" id="shelfTypeChips" role="group" aria-label="Filter by resource type">
+          <button type="button" class="type-chip active" data-shelf-type="" aria-pressed="true">All</button>
+          <button type="button" class="type-chip" data-shelf-type="textbook" aria-pressed="false">Textbook</button>
+          <button type="button" class="type-chip" data-shelf-type="notes" aria-pressed="false">Notes</button>
+          <button type="button" class="type-chip" data-shelf-type="practical/lab" aria-pressed="false">Practical/Lab</button>
+          <button type="button" class="type-chip" data-shelf-type="question bank" aria-pressed="false">Question Bank</button>
+          <button type="button" class="type-chip" data-shelf-type="official link" aria-pressed="false">Official Link</button>
+        </div>
         <div class="shelf-grid" id="shelfGrid">
           <article class="book" data-standard="Standard 6">
             <div class="book-cover cover-2"><span>Science</span><small>Curiosity</small></div>
@@ -334,9 +342,12 @@
           <p class="section-lede" data-copy="learnLede">Free links for study, coding and a curious mind.</p>
         </div>
 
-        <p class="link-note" id="linkStandardNote">
-          Pick your standard at the top of the page to see study links and games for your class.
-        </p>
+        <div class="link-tools">
+          <p class="link-note" id="linkStandardNote">
+            Pick your standard at the top of the page to see study links and games for your class.
+          </p>
+          <button type="button" id="savedLinksToggle" class="btn btn-ghost saved-toggle-btn" aria-pressed="false">Saved links (0)</button>
+        </div>
 
         <h3 class="link-group-title" data-link-title="study" hidden>Study links</h3>
         <div class="link-grid" id="studyGrid" hidden>

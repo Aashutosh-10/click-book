@@ -303,6 +303,48 @@ requestsList.addEventListener("click", async (event) => {
   await loadRequests();
 });
 
+/* ---------- 30-day retention for fulfilled requests ---------- */
+const cleanFulfilledBtn = document.getElementById("cleanFulfilledBtn");
+const requestsCleanupStatus = document.getElementById("requestsCleanupStatus");
+
+if (cleanFulfilledBtn) {
+  cleanFulfilledBtn.addEventListener("click", async () => {
+    const ok = window.confirm(
+      "Delete all requests marked fulfilled that are more than 30 days old? This cannot be undone."
+    );
+    if (!ok) return;
+
+    const originalText = cleanFulfilledBtn.textContent;
+    cleanFulfilledBtn.disabled = true;
+    cleanFulfilledBtn.textContent = "Cleaning…";
+
+    const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const { count, error } = await db
+      .from("requests")
+      .delete({ count: "exact" })
+      .eq("status", "fulfilled")
+      .lt("created_at", cutoff);
+
+    cleanFulfilledBtn.disabled = false;
+    cleanFulfilledBtn.textContent = originalText;
+
+    if (error) {
+      if (requestsCleanupStatus) {
+        requestsCleanupStatus.textContent = `Could not clean requests: ${error.message}`;
+      }
+      return;
+    }
+
+    if (requestsCleanupStatus) {
+      requestsCleanupStatus.textContent =
+        count > 0
+          ? `Removed ${count} fulfilled request${count === 1 ? "" : "s"} older than 30 days.`
+          : "No fulfilled requests are older than 30 days.";
+    }
+    await loadRequests();
+  });
+}
+
 function renderAdminBooks() {
   if (!adminBooks.length) {
     bookAdminList.replaceChildren(el("p", "admin-empty", "No books added yet."));
@@ -595,9 +637,32 @@ logoutBtn.addEventListener("click", async () => {
 });
 
 /* ---------- Storage space ---------- */
-/* The free Supabase plan gives 1 GB for book files. Keep 100 MB free. */
-const STORAGE_LIMIT_BYTES = 1024 * 1024 * 1024;
-const STORAGE_SAFE_BYTES = 900 * 1024 * 1024;
+/* The free Supabase plan gives 1 GB for book files (keep 100 MB free).
+   Cloudflare R2 gives 10 GB (keep 0.5 GB free). */
+const SUPABASE_STORAGE_LIMIT_BYTES = 1024 * 1024 * 1024;
+const SUPABASE_STORAGE_SAFE_BYTES = 900 * 1024 * 1024;
+const R2_STORAGE_LIMIT_BYTES = 10 * 1024 * 1024 * 1024;
+const R2_STORAGE_SAFE_BYTES = Math.round(9.5 * 1024 * 1024 * 1024);
+
+/* Set from GET /usage when the Worker reports its bucket limit. */
+let r2LimitFromWorker = 0;
+
+/* HTTPS base URL of the Cloudflare R2 Worker, or "" when it is not configured. */
+function r2BaseUrl() {
+  const raw = config.r2WorkerUrl;
+  if (typeof raw !== "string") return "";
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== "https:") return "";
+    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`;
+  } catch (error) {
+    return "";
+  }
+}
+
+function usingR2() {
+  return Boolean(r2BaseUrl());
+}
 
 function formatBytes(bytes) {
   if (bytes >= 1024 * 1024 * 1024) {
@@ -609,7 +674,50 @@ function formatBytes(bytes) {
   return `${bytes} B`;
 }
 
-const STORAGE_LIMIT_LABEL = formatBytes(STORAGE_LIMIT_BYTES);
+function storageQuota() {
+  if (usingR2()) {
+    const limitBytes = r2LimitFromWorker || R2_STORAGE_LIMIT_BYTES;
+    return {
+      limitBytes,
+      safeBytes: Math.min(R2_STORAGE_SAFE_BYTES, Math.round(limitBytes * 0.95)),
+      label: formatBytes(limitBytes),
+    };
+  }
+  return {
+    limitBytes: SUPABASE_STORAGE_LIMIT_BYTES,
+    safeBytes: SUPABASE_STORAGE_SAFE_BYTES,
+    label: formatBytes(SUPABASE_STORAGE_LIMIT_BYTES),
+  };
+}
+
+async function getLibrarianToken() {
+  const { data, error } = await db.auth.getSession();
+  if (error || !data.session || !data.session.access_token) {
+    throw new Error("Please sign in again.");
+  }
+  return data.session.access_token;
+}
+
+/* Call the R2 Worker with the signed-in librarian's Supabase JWT. */
+async function r2Request(path, options = {}) {
+  const base = r2BaseUrl();
+  if (!base) throw new Error("R2 storage is not configured.");
+  const token = await getLibrarianToken();
+  const response = await fetch(`${base}${path}`, {
+    ...options,
+    headers: { ...(options.headers || {}), Authorization: `Bearer ${token}` },
+  });
+  let data = null;
+  try {
+    data = await response.json();
+  } catch (error) {
+    data = null;
+  }
+  if (!response.ok) {
+    throw new Error((data && data.error) || `R2 storage said ${response.status}`);
+  }
+  return data || {};
+}
 
 function storagePathFromUrl(url) {
   if (!url) return null;
@@ -624,8 +732,79 @@ function storagePathFromUrl(url) {
   }
 }
 
-/* Paginate storage listing so usage/cleanup stays accurate past 100 or 1,000 files. */
-async function listStorageFiles() {
+function r2KeyFromUrl(url) {
+  if (!url || !usingR2()) return null;
+  try {
+    const parsed = new URL(url);
+    const base = new URL(r2BaseUrl());
+    if (parsed.origin.toLowerCase() !== base.origin.toLowerCase()) return null;
+    if (!parsed.pathname.startsWith("/files/")) return null;
+    const key = decodeURIComponent(parsed.pathname.slice("/files/".length));
+    return key || null;
+  } catch (error) {
+    return null;
+  }
+}
+
+/* Find which storage holds a file URL. Old Supabase URLs stay readable forever. */
+function storageRefFromUrl(url) {
+  const supabasePath = storagePathFromUrl(url);
+  if (supabasePath) return { store: "supabase", key: supabasePath };
+  const r2Key = r2KeyFromUrl(url);
+  if (r2Key) return { store: "r2", key: r2Key };
+  return null;
+}
+
+/* Upload one file to the R2 Worker when set, else to Supabase Storage. */
+async function uploadToStorage(blob, name, contentType) {
+  if (usingR2()) {
+    if (!contentType) throw new Error("Missing file type for upload.");
+    const data = await r2Request(`/upload/${encodeURIComponent(name)}`, {
+      method: "PUT",
+      headers: { "Content-Type": contentType },
+      body: blob,
+    });
+    if (!data.key || !data.url) throw new Error("R2 storage did not return a file URL.");
+    return { ref: { store: "r2", key: data.key }, publicUrl: data.url };
+  }
+
+  const { error } = await db.storage.from("book-files").upload(name, blob, {
+    cacheControl: "3600",
+    upsert: false,
+    ...(contentType ? { contentType } : {}),
+  });
+  if (error) throw new Error(error.message);
+  const { data } = db.storage.from("book-files").getPublicUrl(name);
+  return { ref: { store: "supabase", key: name }, publicUrl: data.publicUrl };
+}
+
+/* Delete files from whichever store holds them. strict=true throws on first error. */
+async function deleteStorageRefs(refs, strict = false) {
+  const errors = [];
+  for (const ref of refs || []) {
+    if (!ref || !ref.key) continue;
+    if (ref.store === "r2") {
+      try {
+        await r2Request(`/files/${encodeURIComponent(ref.key)}`, { method: "DELETE" });
+      } catch (error) {
+        if (strict) errors.push(error.message);
+        else console.warn("R2 delete skipped:", error.message);
+      }
+    } else if (ref.store === "supabase") {
+      try {
+        const { error } = await db.storage.from("book-files").remove([ref.key]);
+        if (error) throw new Error(error.message);
+      } catch (error) {
+        if (strict) errors.push(error.message);
+        else console.warn("Storage delete skipped:", error.message);
+      }
+    }
+  }
+  if (strict && errors.length) throw new Error(errors.join("; "));
+}
+
+/* Paginate Supabase listing so usage/cleanup stays accurate past 100 or 1,000 files. */
+async function listSupabaseFiles() {
   const pageSize = 100;
   let offset = 0;
   const all = [];
@@ -644,18 +823,41 @@ async function listStorageFiles() {
   return all;
 }
 
+async function listR2Files() {
+  const data = await r2Request("/usage");
+  if (typeof data.limitBytes === "number" && data.limitBytes > 0) {
+    r2LimitFromWorker = data.limitBytes;
+  }
+  const files = Array.isArray(data.files) ? data.files : [];
+  return files.map((file) => ({
+    name: file.key,
+    metadata: { size: Number(file.size) || 0 },
+  }));
+}
+
+/* Files in the active store: R2 when configured, else Supabase Storage. */
+async function listStorageFiles() {
+  return usingR2() ? listR2Files() : listSupabaseFiles();
+}
+
 async function refreshStorageUsage() {
   if (!storageUsage) return;
+  const initialQuota = storageQuota();
+  if (statStorageTop) statStorageTop.textContent = `\u2014 / ${initialQuota.label}`;
   try {
     const files = await listStorageFiles();
+    const quota = storageQuota();
     const used = files.reduce((sum, file) => sum + (file.metadata?.size || 0), 0);
-    const percent = Math.min(100, Math.round((used / STORAGE_LIMIT_BYTES) * 100));
+    const percent = Math.min(100, Math.round((used / quota.limitBytes) * 100));
+    const storeLabel = usingR2() ? " on Cloudflare R2" : "";
     storageUsage.textContent =
-      `Storage: ${formatBytes(used)} of ${STORAGE_LIMIT_LABEL} used (${percent}%), ` +
+      `Storage${storeLabel}: ${formatBytes(used)} of ${quota.label} used (${percent}%), ` +
       `${files.length} file${files.length === 1 ? "" : "s"}.` +
-      (used >= STORAGE_SAFE_BYTES ? " Space is almost full. Remove old books or clean unused files." : "");
-    storageUsage.classList.toggle("storage-warn", used >= STORAGE_SAFE_BYTES);
-    if (statStorageTop) statStorageTop.textContent = `${formatBytes(used)} / ${STORAGE_LIMIT_LABEL}`;
+      (used >= quota.safeBytes
+        ? " Space is almost full. Remove old books or clean unused files."
+        : "");
+    storageUsage.classList.toggle("storage-warn", used >= quota.safeBytes);
+    if (statStorageTop) statStorageTop.textContent = `${formatBytes(used)} / ${quota.label}`;
   } catch (error) {
     storageUsage.textContent = `Could not read storage use: ${error.message}`;
   }
@@ -673,30 +875,49 @@ if (cleanStorageBtn) {
 
     try {
       const files = await listStorageFiles();
+      /* During migration, also clean old unused files left in Supabase Storage. */
+      const legacyFiles = usingR2() ? await listSupabaseFiles().catch(() => []) : [];
       const { data: books, error } = await db.from("books").select("file_url, cover_url");
       if (error) throw new Error(error.message);
 
-      const usedPaths = new Set(
-        books
-          .flatMap((book) => [
-            storagePathFromUrl(book.file_url),
-            storagePathFromUrl(book.cover_url),
-          ])
-          .filter(Boolean)
+      const usedRefs = books
+        .flatMap((book) => [
+          storageRefFromUrl(book.file_url),
+          storageRefFromUrl(book.cover_url),
+        ])
+        .filter(Boolean);
+      const usedR2Keys = new Set(
+        usedRefs.filter((ref) => ref.store === "r2").map((ref) => ref.key)
       );
-      const unused = files.filter((file) => !usedPaths.has(file.name));
+      const usedSupabasePaths = new Set(
+        usedRefs.filter((ref) => ref.store === "supabase").map((ref) => ref.key)
+      );
 
-      if (!unused.length) {
+      const unusedR2 = usingR2() ? files.filter((file) => !usedR2Keys.has(file.name)) : [];
+      const unusedSupabase = (usingR2() ? legacyFiles : files).filter(
+        (file) => !usedSupabasePaths.has(file.name)
+      );
+      const totalUnused = unusedR2.length + unusedSupabase.length;
+
+      if (!totalUnused) {
         storageUsage.textContent = "No unused files found. Nothing to clean.";
       } else {
-        const freed = unused.reduce((sum, file) => sum + (file.metadata?.size || 0), 0);
-        const { error: removeError } = await db.storage
-          .from("book-files")
-          .remove(unused.map((file) => file.name));
-        if (removeError) throw new Error(removeError.message);
+        const freed = [...unusedR2, ...unusedSupabase].reduce(
+          (sum, file) => sum + (file.metadata?.size || 0),
+          0
+        );
+        if (unusedSupabase.length) {
+          const { error: removeError } = await db.storage
+            .from("book-files")
+            .remove(unusedSupabase.map((file) => file.name));
+          if (removeError) throw new Error(removeError.message);
+        }
+        for (const file of unusedR2) {
+          await r2Request(`/files/${encodeURIComponent(file.name)}`, { method: "DELETE" });
+        }
         await refreshStorageUsage();
         storageUsage.textContent =
-          `Removed ${unused.length} unused file${unused.length === 1 ? "" : "s"} ` +
+          `Removed ${totalUnused} unused file${totalUnused === 1 ? "" : "s"} ` +
           `(${formatBytes(freed)} freed). ` + storageUsage.textContent;
       }
     } catch (error) {
@@ -919,12 +1140,14 @@ function linkKey(row) {
 async function uploadRestoredFile(blob, originalName, index, contentType) {
   const safeName = String(originalName || "book.pdf").replace(/[^a-zA-Z0-9._-]/g, "-");
   const path = `${Date.now()}-${index}-${safeName}`;
-  const options = { cacheControl: "3600", upsert: false };
-  if (contentType) options.contentType = contentType;
-  const { error } = await db.storage.from("book-files").upload(path, blob, options);
-  if (error) throw new Error(error.message);
-  const { data } = db.storage.from("book-files").getPublicUrl(path);
-  return { path, publicUrl: data.publicUrl };
+  let type = contentType || blob.type || "";
+  if (!type || type === "application/octet-stream") {
+    if (/\.epub$/i.test(safeName)) type = "application/epub+zip";
+    else if (/\.webp$/i.test(safeName)) type = "image/webp";
+    else type = "application/pdf";
+  }
+  const uploaded = await uploadToStorage(blob, path, type);
+  return { path, publicUrl: uploaded.publicUrl, ref: uploaded.ref };
 }
 
 async function restoreBackup(file) {
@@ -1020,7 +1243,7 @@ async function restoreBackup(file) {
       let fileUrl = book.file_url ?? null;
       let coverUrl = book.cover_url ?? null;
       let uploadedFile = false;
-      const uploadedPaths = [];
+      const uploadedRefs = [];
       const fileInfo = book.id ? fileByBook.get(book.id) : null;
       const entry = zip && fileInfo && fileInfo.zip_path ? zip.file(fileInfo.zip_path) : null;
 
@@ -1030,7 +1253,7 @@ async function restoreBackup(file) {
           const originalName = String(fileInfo.zip_path).split("/").pop();
           const uploaded = await uploadRestoredFile(blob, originalName, i + 1);
           fileUrl = uploaded.publicUrl;
-          uploadedPaths.push(uploaded.path);
+          uploadedRefs.push(uploaded.ref);
           uploadedFile = true;
         } catch (error) {
           errors.push(`file for ${book.title || "untitled"}: ${error.message}`);
@@ -1045,7 +1268,7 @@ async function restoreBackup(file) {
           const originalName = String(coverInfo.zip_path).split("/").pop();
           const uploaded = await uploadRestoredFile(blob, originalName, i + 1, "image/webp");
           coverUrl = uploaded.publicUrl;
-          uploadedPaths.push(uploaded.path);
+          uploadedRefs.push(uploaded.ref);
         } catch (error) {
           errors.push(`cover for ${book.title || "untitled"}: ${error.message}`);
         }
@@ -1068,8 +1291,8 @@ async function restoreBackup(file) {
 
       const { error } = await db.from("books").insert(payload);
       if (error) {
-        if (uploadedPaths.length) {
-          await db.storage.from("book-files").remove(uploadedPaths).catch(() => {});
+        if (uploadedRefs.length) {
+          await deleteStorageRefs(uploadedRefs).catch(() => {});
         }
         errors.push(`book ${book.title || "untitled"}: ${error.message}`);
         continue;
@@ -1343,16 +1566,17 @@ async function uploadOneBook({
 }) {
   let fileUrl = null;
   let coverUrl = null;
-  const uploadedPaths = [];
+  const uploadedRefs = [];
 
   if (file) {
     /* Stop before the free storage quota is full. */
     try {
       const files = await listStorageFiles();
+      const quota = storageQuota();
       const used = files.reduce((sum, item) => sum + (item.metadata?.size || 0), 0);
-      if (used + file.size > STORAGE_SAFE_BYTES) {
+      if (used + file.size > quota.safeBytes) {
         return (
-          `Not enough free space. The book files use ${formatBytes(used)} of ${STORAGE_LIMIT_LABEL}. ` +
+          `Not enough free space. The book files use ${formatBytes(used)} of ${quota.label}. ` +
           "Remove old books or press Clean unused files, then try again."
         );
       }
@@ -1361,6 +1585,7 @@ async function uploadOneBook({
     }
 
     const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    const uploadType = isPdf ? "application/pdf" : "application/epub+zip";
 
     /* Make the cover from page 1. If it fails, the book still goes up. */
     let coverBlob = null;
@@ -1375,36 +1600,22 @@ async function uploadOneBook({
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
     const stamp = Date.now();
     const path = `${stamp}-${safeName}`;
-    const { error: uploadError } = await db.storage
-      .from("book-files")
-      .upload(path, file, {
-        cacheControl: "3600",
-        upsert: false,
-        contentType: file.type || (isPdf ? "application/pdf" : "application/epub+zip"),
-      });
-
-    if (uploadError) return `Upload failed for ${file.name}: ${uploadError.message}`;
-    uploadedPaths.push(path);
-
-    const { data: publicUrl } = db.storage.from("book-files").getPublicUrl(path);
-    fileUrl = publicUrl.publicUrl;
+    try {
+      const uploaded = await uploadToStorage(file, path, uploadType);
+      uploadedRefs.push(uploaded.ref);
+      fileUrl = uploaded.publicUrl;
+    } catch (error) {
+      return `Upload failed for ${file.name}: ${error.message}`;
+    }
 
     if (coverBlob) {
       const coverPath = `${stamp}-cover.webp`;
-      const { error: coverUploadError } = await db.storage
-        .from("book-files")
-        .upload(coverPath, coverBlob, {
-          cacheControl: "3600",
-          upsert: false,
-          contentType: "image/webp",
-        });
-
-      if (coverUploadError) {
-        console.warn("Cover upload skipped:", coverUploadError.message);
-      } else {
-        uploadedPaths.push(coverPath);
-        const { data: coverData } = db.storage.from("book-files").getPublicUrl(coverPath);
-        coverUrl = coverData.publicUrl;
+      try {
+        const uploadedCover = await uploadToStorage(coverBlob, coverPath, "image/webp");
+        uploadedRefs.push(uploadedCover.ref);
+        coverUrl = uploadedCover.publicUrl;
+      } catch (error) {
+        console.warn("Cover upload skipped:", error.message);
       }
     }
   }
@@ -1432,8 +1643,8 @@ async function uploadOneBook({
   }
 
   if (error) {
-    if (uploadedPaths.length) {
-      await db.storage.from("book-files").remove(uploadedPaths).catch(() => {});
+    if (uploadedRefs.length) {
+      await deleteStorageRefs(uploadedRefs).catch(() => {});
     }
     return `Could not save ${title}: ${error.message}`;
   }
@@ -1698,16 +1909,17 @@ bookAdminList.addEventListener("click", async (event) => {
     return;
   }
 
-  const filePaths = [
-    storagePathFromUrl(book?.file_url),
-    storagePathFromUrl(book?.cover_url),
-  ].filter(Boolean);
-  if (filePaths.length) {
-    const { error: fileError } = await db.storage.from("book-files").remove(filePaths);
-    if (fileError) {
+  /* Old files live in Supabase Storage; new files live in Cloudflare R2. */
+  const fileRefs = [book?.file_url, book?.cover_url]
+    .map(storageRefFromUrl)
+    .filter(Boolean);
+  if (fileRefs.length) {
+    try {
+      await deleteStorageRefs(fileRefs, true);
+    } catch (error) {
       button.disabled = false;
       bookError.textContent =
-        `Could not delete the book file: ${fileError.message}. The book was not removed.`;
+        `Could not delete the book file: ${error.message}. The book was not removed.`;
       return;
     }
   }

@@ -12,4 +12,6 @@ window.CLICK_BOOK_CONFIG = {
   allowedFileOrigins: [],
   /* Shared contact email shown in the Privacy & Copyright section */
   contactEmail: "",
+  /* Optional staging Cloudflare R2 Worker URL (https://...). Leave "" to use Supabase Storage. */
+  r2WorkerUrl: "",
 };

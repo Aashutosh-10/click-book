@@ -37,8 +37,8 @@ Moves PDF, EPUB, and WebP cover storage from Supabase's 1 GB bucket to **Cloudfl
    ```
    Both `script.js` and `admin.js` will immediately trust PDFs and WebP covers served from that HTTPS origin.
 
-6. **Optional — wire `admin.js` uploads to R2**:
-   Once the Worker URL is live, switch `uploadOneBook()`, `uploadRestoredFile()`, `listStorageFiles()`, and delete calls in `admin.js` to call `PUT /upload/<name>`, `GET /usage`, and `DELETE /files/<key>` with the signed-in librarian's Supabase access token. Keep existing Supabase `book-files` URLs readable during migration.
+6. **Wire `admin.js` to R2**:
+   Set `R2_WORKER_URL` on Render (Environment Variables) to the deployed Worker URL. `admin.js` then uses `PUT /upload/<name>`, `GET /usage`, and `DELETE /files/<key>` with the signed-in librarian's Supabase access token. Existing Supabase `book-files` URLs stay readable during migration, and leaving `R2_WORKER_URL` empty falls back to Supabase Storage. The desk storage bar shows the 10 GB R2 quota when the Worker is active.
 
 ## Endpoints
 

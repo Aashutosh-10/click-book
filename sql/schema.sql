@@ -346,3 +346,17 @@ create policy "book_files_librarian_delete"
 --   revoke insert on public.requests from anon;
 --
 -- After that, direct anon inserts bypassing Turnstile are blocked completely.
+
+-- ---------------------------------------------------------------------------
+-- OPTIONAL: auto-delete fulfilled requests after 30 days (pg_cron)
+-- ---------------------------------------------------------------------------
+-- The librarian desk also has a "Clean fulfilled > 30 days" button that does
+-- the same by hand. To run it automatically every day, enable pg_cron in
+-- Supabase (Dashboard -> Database -> Extensions -> pg_cron), then run this once
+-- in the SQL Editor:
+--
+-- select cron.schedule(
+--   'click-book-clean-fulfilled',
+--   '30 0 * * *',
+--   $job$delete from public.requests where status = 'fulfilled' and created_at < now() - interval '30 days';$job$
+-- );

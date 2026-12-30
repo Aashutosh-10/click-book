@@ -86,6 +86,11 @@
       <p class="admin-lede" id="deskEmail"></p>
 
       <div class="admin-backup">
+        <button class="btn btn-ghost" id="cleanFulfilledBtn" type="button">Clean fulfilled &gt; 30 days</button>
+        <p class="admin-count" id="requestsCleanupStatus" role="status">Delete requests marked fulfilled that are more than 30 days old.</p>
+      </div>
+
+      <div class="admin-backup">
         <button class="btn btn-ghost" id="backupBtn" type="button">Download full backup (.zip)</button>
         <button class="btn btn-ghost" id="restoreBtn" type="button">Restore from backup</button>
         <input id="restoreFile" type="file" accept=".zip,.json,application/zip,application/json" hidden />

@@ -2330,3 +2330,75 @@ body.theme-futuristic .saved-toggle-btn.active {
   background: rgba(56, 189, 248, 0.22);
   border-color: #38bdf8;
 }
+
+/* =========================================================
+   Resource-type chips, report links & saved links toggle
+   ========================================================= */
+.type-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0 0 1rem;
+}
+.type-chip {
+  padding: 0.38rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.type-chip:hover { border-color: var(--gold); color: var(--ink); }
+.type-chip.active {
+  border-color: var(--gold);
+  background: rgba(201, 162, 39, 0.18);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.report-link {
+  display: inline-block;
+  margin-top: 0.35rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.72rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.report-link:hover { color: var(--green); }
+.book-actions-row .report-link { margin-top: 0; }
+
+.link-item {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.link-item > .link-card { flex: 1; }
+.link-item .report-link { margin: 0.35rem 0 0 0.25rem; }
+
+.link-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.9rem;
+  margin: 0 0 0.4rem;
+}
+.link-tools .link-note { margin: 0; }
+
+body.theme-futuristic .type-chip,
+body.theme-futuristic .report-link { color: #cbd5e1; }
+body.theme-futuristic .type-chip:hover { color: #f8fafc; border-color: #38bdf8; }
+body.theme-futuristic .type-chip.active {
+  color: #fff;
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #38bdf8;
+}
