@@ -26,8 +26,11 @@
   const cmdResults = document.getElementById("cmdResults");
 
   const PROGRESS_KEY = "clickbook-progress-v1";
-  let siteAnnouncement = null;
-  let featuredBookId = null;
+  const ssrState = window.__CLICKBOOK_INITIAL__ || null;
+  let siteAnnouncement = (ssrState && ssrState.settings && ssrState.settings.announcement) || null;
+  let featuredBookId =
+    (ssrState && ssrState.settings && ssrState.settings.featured_book && ssrState.settings.featured_book.book_id) ||
+    null;
   let classicView = "cards"; // "cards" | "table"
   let deepLinkHandled = false;
   let toastTimer = null;
@@ -587,7 +590,10 @@
       btn.type = "button";
       btn.setAttribute("aria-label", "Copy direct link to this book");
       btn.addEventListener("click", async () => {
-        const shareUrl = `${window.location.origin}${window.location.pathname}?book=${encodeURIComponent(bookId)}`;
+        const shareUrl =
+          ssrState && ssrState.ssr
+            ? `${window.location.origin}/book/${encodeURIComponent(bookId)}`
+            : `${window.location.origin}${window.location.pathname}?book=${encodeURIComponent(bookId)}`;
         try {
           await navigator.clipboard.writeText(shareUrl);
           btn.textContent = "✓ Copied";
@@ -608,7 +614,7 @@
     if (t && ["classic", "genz", "alpha", "futuristic"].includes(t)) {
       api.setTheme(t);
     }
-    const std = params.get("standard");
+    const std = params.get("standard") || (ssrState && ssrState.preselectedStandard) || "";
     if (std) {
       const target = api.normalizeStandard(std);
       const match = api.getStandards().find((s) => api.normalizeStandard(s) === target);

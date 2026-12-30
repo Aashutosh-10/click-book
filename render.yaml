@@ -1,0 +1,23 @@
+# Render Blueprint for Click Book as a FREE Dynamic Node.js SSR Web Service (no card required).
+# Note: Your existing Static Site continues to work too. To switch to full SSR:
+#   Render Dashboard -> New -> Web Service -> Connect Aashutosh-10/click-book
+#   Runtime: Node | Plan: Free | Build Command: npm run build | Start Command: npm start
+services:
+  - type: web
+    name: click-book-dynamic
+    runtime: node
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: TURNSTILE_SITE_KEY
+        sync: false
+      - key: CONTACT_EMAIL
+        value: aashutoshmishra2008@gmail.com
+      - key: PUBLIC_SITE_URL
+        value: https://click-book.onrender.com

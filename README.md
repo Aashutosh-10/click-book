@@ -135,6 +135,22 @@ config.staging.example.js                 Template for a separate staging Supaba
 docs/STAGING.md                           Step-by-step staging environment setup guide
 ```
 
+## Full Dynamic SSR Server (`server.mjs`)
+
+Click Book now includes a zero-dependency **Node.js SSR + REST API server** (`server.mjs`, Node `>= 20`):
+- `GET /` — server-rendered homepage with live stats, banner, and initial hydration
+- `GET /std/:slug` — server-rendered class pages (`/std/10`, `/std/12`, `/std/college-1`, etc.) with custom SEO/OG metadata
+- `GET /book/:id` — dynamic book pages with **per-book title, description & cover image (`og:image`)** for WhatsApp/Instagram previews plus inline PDF reader
+- `GET /sitemap.xml` — dynamic XML sitemap generated from live Supabase `books`
+- `GET /api/health`, `/api/stats`, `/api/books`, `/api/books/:id`, `/api/links`, `/api/settings` — live JSON API endpoints
+- Blocks sensitive files (`.env`, `data/*.json`, `data/secret.txt`, `sql/*`, `supabase/*`, `server.mjs`) and attaches all 5 security headers automatically
+
+Run locally:
+```bash
+npm start
+```
+To host it dynamically for **₹0 (no credit card)**, create a **Render Free Web Service** (see `render.yaml`: Build Command `npm run build`, Start Command `npm start`, Health Check `/api/health`). *(Note: Render Free Web Services sleep after ~15 min idle and take ~30–50s to wake up, whereas a Render Static Site loads instantly.)*
+
 ## Local Preview vs. Staging
 
 ```bash
