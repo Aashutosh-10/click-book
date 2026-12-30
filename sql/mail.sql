@@ -3,7 +3,9 @@
 --
 -- Secrets kept in Supabase Vault:
 --   clickbook_resend_key  -> Resend API key (starts with re_)
---   clickbook_mail_to     -> address that gets the notice
+--   clickbook_mail_to     -> address(es) that get the notice. Separate two or more
+--                            addresses with a comma, for example:
+--                            'first@example.com,second@example.com'
 --
 -- To change the address later:
 --   select vault.update_secret((select id from vault.secrets where name = 'clickbook_mail_to'),
@@ -45,7 +47,11 @@ begin
 
   body := jsonb_build_object(
     'from', 'Click Book <onboarding@resend.dev>',
-    'to', jsonb_build_array(btrim(mail_to)),
+    'to', (
+      select coalesce(jsonb_agg(btrim(addr)), '[]'::jsonb)
+      from unnest(string_to_array(mail_to, ',')) as addr
+      where btrim(addr) <> ''
+    ),
     'subject', 'Click Book: new request from ' || new.name,
     'text',
       'Student: ' || new.name ||
