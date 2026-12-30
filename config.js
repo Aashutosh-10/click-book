@@ -10,6 +10,6 @@ window.CLICK_BOOK_CONFIG = {
   turnstileSiteKey: "0x4AAAAAAGyzpWh3j6Gq_5F_",
   /* Optional extra HTTPS origins allowed for PDF/cover files (e.g. Backblaze B2 or Cloudflare R2 CDN URL). */
   allowedFileOrigins: [],
-  /* Optional shared contact email shown in the Privacy & Copyright section. */
-  contactEmail: "",
+  /* Shared contact email shown in the Privacy & Copyright section. */
+  contactEmail: "aashutoshmishra2008@gmail.com",
 };
