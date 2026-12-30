@@ -16,7 +16,7 @@
     }
   ],
   "vars": {
-    "SUPABASE_URL": "https://YOUR_PROJECT_REF.supabase.co",
+    "SUPABASE_URL": "https://qklexaaqenpwniysorpp.supabase.co",
     "ALLOWED_ORIGINS": "https://click-book.onrender.com,http://127.0.0.1:5173",
     "MAX_UPLOAD_BYTES": "52428800"
   }
