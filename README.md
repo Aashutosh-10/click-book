@@ -51,12 +51,11 @@ and emailed to the librarian desk.
   `public.is_librarian()` (backed by the `public.librarians` allowlist table),
   stats bar, request fulfillment/deletion, batch book upload with duplicate
   skipping, orphan file cleanup on failed DB insert, optional source/license
-  fields, paginated storage stats (1 GB on Supabase Storage, or 10 GB when the
-  Cloudflare R2 Worker is set), unused file cleanup, a **Clean fulfilled > 30
-  days** button for the 30-day request retention, link management,
-  authenticated link health checks (`check-links` with DNS SSRF checks and
-  bounded concurrency), and `.zip` backup/restore (requests, books, links, book
-  files, **and** WebP cover images).
+  fields, paginated storage stats (1 GB on Supabase Storage), unused file
+  cleanup, a **Clean fulfilled > 30 days** button for the 30-day request
+  retention, link management, authenticated link health checks (`check-links`
+  with DNS SSRF checks and bounded concurrency), and `.zip` backup/restore
+  (requests, books, links, book files, **and** WebP cover images).
 
 ## Privacy & Backup Safety
 
@@ -74,28 +73,23 @@ and emailed to the librarian desk.
 | Part | Service |
 | --- | --- |
 | Static pages | Render Static Site |
-| Database, Auth, Storage | Supabase Postgres + Auth + `book-files` bucket (optional Cloudflare R2 for book files) |
+| Database, Auth, Storage | Supabase Postgres + Auth + `book-files` bucket (1 GB free, no card) |
 | Book requests | Edge Function `request-book` (Turnstile verify + atomic rate limit) |
 | AI study helper | Edge Function `study-tutor` → Google Gemini |
 | Link checker | Edge Function `check-links` (librarian-only, concurrency-limited, DNS SSRF guard) |
 | Email notices | Database trigger `sql/mail.sql` → Resend (secrets in Supabase Vault) |
 | Offline mode | Service worker `sw.js` + `manifest.json` |
 
-### Cloudflare R2 Storage Upgrade (10× Free PDF Space)
+### Keeping Storage Free (No Credit Card Needed)
 
-Supabase Postgres (500 MB free) is plenty for metadata, requests and links. The
-**Cloudflare R2** Worker in `workers/r2-storage/` stores book files (10 GB free,
-\$0 egress, streams uploads directly with `is_librarian()` auth).
-
-When Render has `R2_WORKER_URL` set, `admin.js` sends new uploads to the Worker
-(`PUT /upload/<name>`), reads usage from `GET /usage`, and deletes with
-`DELETE /files/<key>` using the signed-in librarian's Supabase token. Old
-Supabase `book-files` URLs stay readable during migration, and when
-`R2_WORKER_URL` is empty everything falls back to Supabase Storage. Add the
-Worker origin to `ALLOWED_FILE_ORIGINS` so browsers accept its PDF and cover
-URLs. The desk storage bar shows the 10 GB R2 quota when the Worker is active.
-See `workers/r2-storage/README.md` for setup commands and `docs/STAGING.md` for
-setting up a separate free staging Supabase project.
+Click Book stays on Supabase Storage (`book-files`, **1 GB free**, no card
+required). To stretch that space as far as possible:
+- Link freely available official textbooks (NCERT, OpenStax, CK-12,
+  StoryWeaver, Project Gutenberg, NPTEL, MIT OCW) in Learn & play or as source
+  links (**0 MB used**).
+- Upload only owned/permitted PDFs and notes to `book-files`, and run **Clean
+  unused files** in `admin.html` periodically.
+- See `docs/STAGING.md` for setting up a separate free staging Supabase project.
 
 ## Render Settings (Static Site)
 
@@ -105,9 +99,7 @@ setting up a separate free staging Supabase project.
   - `SUPABASE_URL` = your Supabase project URL
   - `SUPABASE_ANON_KEY` = your Supabase anon (public) key
   - `TURNSTILE_SITE_KEY` = optional; falls back to `config.js`
-  - `ALLOWED_FILE_ORIGINS` = optional comma-separated HTTPS origins for B2/R2 PDF/cover URLs
-  - `CONTACT_EMAIL` = optional shared email shown in the Privacy & Copyright section
-  - `R2_WORKER_URL` = optional HTTPS URL of the Cloudflare R2 storage Worker; leave unset to use Supabase Storage
+  - `CONTACT_EMAIL` = optional shared email shown in the Privacy & Copyright section (defaults to `aashutoshmishra2008@gmail.com` in `config.js`)
 
 ## Supabase Edge Function Secrets
 
@@ -138,7 +130,6 @@ supabase/functions/request-book/index.ts  Turnstile-verified request endpoint
 supabase/functions/study-tutor/index.ts   Gemini-only AI helper with atomic rate limit
 supabase/functions/check-links/index.ts   Librarian-only link health checker
 .github/workflows/supabase-backup.yml     Public catalog backup only (no student requests)
-workers/r2-storage/                       Cloudflare R2 storage Worker (10 GB free, $0 egress)
 config.staging.example.js                 Template for a separate staging Supabase project
 docs/STAGING.md                           Step-by-step staging environment setup guide
 ```
