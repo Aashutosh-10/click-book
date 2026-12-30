@@ -176,8 +176,13 @@ insert into public.librarians (email)
 values ('mishraaashu505@gmail.com')
 on conflict (email) do nothing;
 
--- To grant a second librarian access later, run (as owner in SQL Editor):
---   insert into public.librarians (email) values ('teammate@example.com') on conflict do nothing;
+-- To grant Akshat (or another librarian) desk access, run in SQL Editor with the exact email:
+--   insert into public.librarians (email)
+--   values ('akshat-exact-email@example.com')
+--   on conflict (email) do nothing;
+--
+-- Note: keep public sign-ups DISABLED and email confirmation ENABLED in Supabase Auth.
+-- Create the matching user account in Authentication -> Users.
 
 -- Public counts for the hero stats. Returns numbers only, never row data.
 create or replace function public.public_stats()

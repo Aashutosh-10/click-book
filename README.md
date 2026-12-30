@@ -41,8 +41,9 @@ and emailed to the librarian desk.
   curated official/free resources (MDN, CS50, freeCodeCamp, OpenStax, PhET,
   StoryWeaver, Project Gutenberg, roadmap.sh).
 - **Privacy, retention & copyright** — plain-language section on the student
-  page explaining collected data, access, retention, Google Gemini AI usage, and
-  how to report broken links, deletion requests, or copyright concerns.
+  page explaining collected data, access, 30-day fulfilled-request retention,
+  Google Gemini AI usage, and how to report broken links, deletion requests, or
+  copyright concerns.
 - **Librarian desk (`admin.html`)** — Supabase Auth sign-in gated by
   `public.is_librarian()` (backed by the `public.librarians` allowlist table),
   stats bar, request fulfillment/deletion, batch book upload with duplicate
@@ -75,13 +76,13 @@ and emailed to the librarian desk.
 | Email notices | Database trigger `sql/mail.sql` → Resend (secrets in Supabase Vault) |
 | Offline mode | Service worker `sw.js` + `manifest.json` |
 
-### Future Storage Upgrade (10× Free PDF Space)
+### Cloudflare R2 Storage Upgrade (10× Free PDF Space)
 
-Supabase Postgres (500 MB free) is plenty for metadata, requests and links. When
-PDFs approach the 1 GB `book-files` limit, move PDF/cover storage to **Backblaze
-B2 (10 GB free, no card)** via a Cloudflare Worker or **Cloudflare R2 (10 GB
-free, card required)** and add the CDN origin to `ALLOWED_FILE_ORIGINS` in
-Render.
+Supabase Postgres (500 MB free) is plenty for metadata, requests and links. A
+ready-to-deploy **Cloudflare R2** Worker scaffold lives in
+`workers/r2-storage/` (10 GB free, \$0 egress, streams uploads directly with
+`is_librarian()` auth). See `workers/r2-storage/README.md` for setup commands
+and `docs/STAGING.md` for setting up a separate free staging Supabase project.
 
 ## Render Settings (Static Site)
 
@@ -123,6 +124,9 @@ supabase/functions/request-book/index.ts  Turnstile-verified request endpoint
 supabase/functions/study-tutor/index.ts   Gemini-only AI helper with atomic rate limit
 supabase/functions/check-links/index.ts   Librarian-only link health checker
 .github/workflows/supabase-backup.yml     Public catalog backup only (no student requests)
+workers/r2-storage/                       Cloudflare R2 Worker scaffold (10 GB free, $0 egress)
+config.staging.example.js                 Template for a separate staging Supabase project
+docs/STAGING.md                           Step-by-step staging environment setup guide
 ```
 
 ## Local Preview vs. Staging

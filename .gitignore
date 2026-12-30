@@ -5,3 +5,6 @@
 data/secret.txt
 data/requests.json
 data/books.json
+
+config.local.js
+config.staging.js
