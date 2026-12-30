@@ -20,7 +20,7 @@ jobs:
           node-version: "22"
       - name: Syntax-check JavaScript files
         run: |
-          for file in script.js admin.js sw.js config.js config.staging.example.js build_config.js; do
+          for file in script.js app-dynamic.js admin.js sw.js config.js config.staging.example.js build_config.js; do
             node --check "$file"
             echo "OK: $file"
           done

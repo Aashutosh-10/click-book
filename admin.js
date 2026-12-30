@@ -586,6 +586,7 @@ async function openDesk(session) {
   logoutBtn.hidden = false;
   deskEmail.textContent = session.user.email;
   await Promise.all([loadRequests(), loadBooks(), loadLinks(), refreshStorageUsage()]);
+  await loadSiteSettings();
   refreshStatsBar();
 }
 
@@ -1821,3 +1822,89 @@ bookAdminList.addEventListener("click", async (event) => {
   await Promise.all([loadBooks(), refreshStorageUsage()]);
   notifyStatsChanged();
 });
+
+/* ---------- Live site banner & featured book (public.site_settings) ---------- */
+const siteSettingsForm = document.getElementById("siteSettingsForm");
+const announcementEnabledInput = document.getElementById("announcementEnabled");
+const announcementTextInput = document.getElementById("announcementText");
+const announcementUrlInput = document.getElementById("announcementUrl");
+const featuredBookSelect = document.getElementById("featuredBookSelect");
+const siteSettingsSave = document.getElementById("siteSettingsSave");
+const siteSettingsStatus = document.getElementById("siteSettingsStatus");
+
+function populateFeaturedBookOptions(selectedId) {
+  if (!featuredBookSelect) return;
+  const currentVal = selectedId !== undefined ? String(selectedId || "") : featuredBookSelect.value;
+  const autoOpt = el("option", "", "Auto (newest book)");
+  autoOpt.value = "";
+  const opts = adminBooks.map((book) => {
+    const opt = el("option", "", `${book.title} (${book.standard})`);
+    opt.value = String(book.id || "");
+    return opt;
+  });
+  featuredBookSelect.replaceChildren(autoOpt, ...opts);
+  featuredBookSelect.value = currentVal;
+}
+
+async function loadSiteSettings() {
+  if (!db || !siteSettingsForm) return;
+  populateFeaturedBookOptions();
+  const { data, error } = await db.from("site_settings").select("key, value");
+  if (error) {
+    if (siteSettingsStatus) {
+      siteSettingsStatus.textContent =
+        "Run sql/site_settings.sql in Supabase SQL Editor to enable live banner & featured book controls.";
+    }
+    return;
+  }
+  const byKey = new Map((data || []).map((row) => [row.key, row.value || {}]));
+  const ann = byKey.get("announcement") || {};
+  const feat = byKey.get("featured_book") || {};
+  if (announcementEnabledInput) announcementEnabledInput.checked = Boolean(ann.enabled);
+  if (announcementTextInput) announcementTextInput.value = String(ann.text || "");
+  if (announcementUrlInput) announcementUrlInput.value = String(ann.url || "");
+  populateFeaturedBookOptions(feat.book_id || "");
+  if (siteSettingsStatus) siteSettingsStatus.textContent = "Live settings loaded.";
+}
+
+if (siteSettingsForm) {
+  siteSettingsForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!db) return;
+    const rawUrl = announcementUrlInput ? announcementUrlInput.value.trim() : "";
+    const validUrl = rawUrl ? safeUrl(rawUrl) : "";
+    if (rawUrl && !validUrl) {
+      if (siteSettingsStatus) siteSettingsStatus.textContent = "Banner link must be a valid https:// URL.";
+      return;
+    }
+    if (siteSettingsSave) siteSettingsSave.disabled = true;
+    if (siteSettingsStatus) siteSettingsStatus.textContent = "Saving…";
+
+    const annPayload = {
+      key: "announcement",
+      value: {
+        enabled: Boolean(announcementEnabledInput && announcementEnabledInput.checked),
+        text: (announcementTextInput ? announcementTextInput.value : "").trim().slice(0, 160),
+        url: validUrl || "",
+      },
+      updated_at: new Date().toISOString(),
+    };
+    const featPayload = {
+      key: "featured_book",
+      value: { book_id: (featuredBookSelect ? featuredBookSelect.value : "") || null },
+      updated_at: new Date().toISOString(),
+    };
+
+    const [r1, r2] = await Promise.all([
+      db.from("site_settings").upsert(annPayload),
+      db.from("site_settings").upsert(featPayload),
+    ]);
+    if (siteSettingsSave) siteSettingsSave.disabled = false;
+    const err = r1.error || r2.error;
+    if (err) {
+      if (siteSettingsStatus) siteSettingsStatus.textContent = `Could not save: ${err.message}`;
+      return;
+    }
+    if (siteSettingsStatus) siteSettingsStatus.textContent = "Saved! Open student tabs update instantly via Realtime.";
+  });
+}

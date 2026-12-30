@@ -224,6 +224,7 @@ function setTheme(name) {
   } catch (error) {
     /* storage can be blocked; the choice still applies for this visit */
   }
+  document.dispatchEvent(new CustomEvent("clickbook:theme", { detail: { theme } }));
 }
 
 themeButtons.forEach((btn) => {
@@ -451,7 +452,8 @@ function renderBooks(books, noteText) {
   books.forEach((book, index) => {
     const card = document.createElement("article");
     card.className = "book";
-    card.dataset.saveKey = bookSaveKey(book);
+    card.dataset.bookId = String(book.id || "");
+  card.dataset.saveKey = bookSaveKey(book);
     if (book.tags) card.dataset.tags = String(book.tags).toLowerCase();
     /* Tags and metadata drive the resource-type filter chips. */
     card.dataset.meta = [
@@ -554,6 +556,7 @@ function renderBooks(books, noteText) {
 
   shelfBaseNote = noteText;
   shelfNote.textContent = noteText;
+  document.dispatchEvent(new CustomEvent("clickbook:books", { detail: { books: allBooks } }));
 }
 
 function renderShelfBase(standard) {
@@ -744,6 +747,7 @@ async function loadBooks() {
 
   allBooks = data || [];
   renderShelf(shelfFilter ? shelfFilter.value : chosenStandard);
+  document.dispatchEvent(new CustomEvent("clickbook:books", { detail: { books: allBooks } }));
 }
 
 renderShelf(chosenStandard);
@@ -906,6 +910,7 @@ async function loadLinks() {
   }
   allLinks = data;
   renderLinks(allLinks, chosenStandard);
+  document.dispatchEvent(new CustomEvent("clickbook:links", { detail: { links: allLinks } }));
 }
 
 loadLinks();
@@ -1199,6 +1204,7 @@ function openBookReader(book, opener) {
   readerModal.removeAttribute("inert");
   document.body.classList.add("reader-open");
   setTimeout(() => readerClose && readerClose.focus(), 50);
+  document.dispatchEvent(new CustomEvent("clickbook:action", { detail: { action: "read_book", book } }));
 }
 
 function closeReader() {
@@ -1344,7 +1350,9 @@ function openAiDrawer(bookTitle, bookMeta) {
     aiBackdrop.setAttribute("aria-hidden", "false");
   }
   document.body.classList.add("ai-open");
+  document.body.classList.add("ai-open");
   setTimeout(() => aiUserInput && aiUserInput.focus(), 50);
+  document.dispatchEvent(new CustomEvent("clickbook:action", { detail: { action: "ask_ai", title: aiBook.title } }));
 }
 
 function closeAiDrawer() {
@@ -1600,3 +1608,23 @@ if ("serviceWorker" in navigator) {
 } else {
   refreshOfflineCacheInfo();
 }
+
+/* Expose read/navigation hooks cleanly for app-dynamic.js (4 app shells, Realtime, Ctrl+K, URLs). */
+window.ClickBookApp = {
+  getDb: () => db,
+  getBooks: () => allBooks,
+  getLinks: () => allLinks,
+  getStandard: () => chosenStandard,
+  getTheme: () => currentTheme,
+  getStandards: () => STANDARDS,
+  setTheme,
+  applyStandard,
+  loadBooks,
+  loadLinks,
+  updateLiveStats,
+  openBookReader,
+  openAiDrawer,
+  safeUrl,
+  safeBookUrl,
+  normalizeStandard,
+};
