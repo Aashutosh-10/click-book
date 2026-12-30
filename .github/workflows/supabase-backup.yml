@@ -1,4 +1,8 @@
-name: Supabase backup
+name: Supabase public catalog backup
+
+# IMPORTANT: This repository is public.
+# Never export student `public.requests` rows to public GitHub Actions artifacts.
+# Back up student requests privately from the Librarian Desk (admin.html) or an encrypted private store.
 
 on:
   schedule:
@@ -12,7 +16,7 @@ permissions:
 
 jobs:
   backup:
-    name: Export requests, books and links
+    name: Export public books and links
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -29,7 +33,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y postgresql-client-17
 
-      - name: Export tables
+      - name: Export public tables only (books and links)
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
@@ -40,21 +44,20 @@ jobs:
           fi
 
           stamp="$(date -u +%Y%m%d-%H%M%S)"
-          out="backup/clickbook-${stamp}"
+          out="backup/clickbook-public-${stamp}"
           mkdir -p "$out"
 
-          # SQL dump: structure and data of the three tables.
+          # SQL dump: structure and data of public catalog tables only (no student requests).
           pg_dump "$SUPABASE_DB_URL" \
             --format=plain \
             --no-owner \
             --no-privileges \
-            --table=public.requests \
             --table=public.books \
             --table=public.links \
-            > "$out/clickbook-${stamp}.sql"
+            > "$out/clickbook-public-${stamp}.sql"
 
-          # JSON dump: one JSON array per table.
-          for table in requests books links; do
+          # JSON dump: one JSON array per public table.
+          for table in books links; do
             psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -At \
               -c "select coalesce(json_agg(row_to_json(t)), '[]'::json) from public.${table} t" \
               > "$out/${table}.json"
@@ -63,10 +66,10 @@ jobs:
           echo "BACKUP_DIR=$out" >> "$GITHUB_ENV"
           ls -lh "$out"
 
-      - name: Upload backup artifact
+      - name: Upload public backup artifact
         uses: actions/upload-artifact@v4
         with:
-          name: clickbook-supabase-backup-${{ github.run_number }}
+          name: clickbook-public-backup-${{ github.run_number }}
           path: ${{ env.BACKUP_DIR }}
-          retention-days: 90
+          retention-days: 30
           if-no-files-found: error

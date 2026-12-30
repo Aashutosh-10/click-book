@@ -75,10 +75,10 @@ const COPY = {
   },
   heroLede: {
     classic:
-      "Click Book gives the required textbook to students at no cost. Give us three simple details — your name, your standard and the purpose — and the book is yours to study.",
-    genz: "no cap — the textbook your class needs, for ₹0. drop your name, your standard and why you need it. we hook you up. 📚🔥",
+      "Click Book gives the required textbook to students at no cost. Share your name, standard, purpose and an email or phone contact — and our librarian desk helps get the book to you.",
+    genz: "no cap — the textbook your class needs, for ₹0. drop your name, standard, purpose and a contact. we hook you up. 📚🔥",
     alpha:
-      "Free books for school! 🎒 Tell us your name, your class and what the book is for. We bring the book to you. ✨",
+      "Free books for school! 🎒 Tell us your name, class, reason and a contact. We help bring the book to you. ✨",
   },
   ctaPrimary: {
     classic: "Request your book",
@@ -231,13 +231,182 @@ try {
 setTheme(savedTheme);
 
 /* ---------- Shelf ---------- */
+function getAllowedFileOrigins() {
+  const origins = new Set();
+  if (typeof window !== "undefined" && window.location && window.location.origin) {
+    origins.add(window.location.origin.toLowerCase());
+  }
+  try {
+    if (config.supabaseUrl) origins.add(new URL(config.supabaseUrl).origin.toLowerCase());
+  } catch (error) {
+    /* ignore invalid URL */
+  }
+  if (Array.isArray(config.allowedFileOrigins)) {
+    config.allowedFileOrigins.forEach((item) => {
+      try {
+        const parsed = new URL(item);
+        if (parsed.protocol === "https:") origins.add(parsed.origin.toLowerCase());
+      } catch (error) {
+        /* ignore invalid URL */
+      }
+    });
+  }
+  return origins;
+}
+
 function safeUrl(value) {
   try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+    const url = new URL(String(value || "").trim());
+    if (url.protocol === "https:") return url.href;
+    if (
+      url.protocol === "http:" &&
+      (url.hostname === "127.0.0.1" || url.hostname === "localhost")
+    ) {
+      return url.href;
+    }
+    return null;
   } catch (error) {
     return null;
   }
+}
+
+function safeBookUrl(value) {
+  const href = safeUrl(value);
+  if (!href) return null;
+  try {
+    const parsed = new URL(href);
+    const allowed = getAllowedFileOrigins();
+    if (allowed.size && !allowed.has(parsed.origin.toLowerCase())) return null;
+    return parsed.href;
+  } catch (error) {
+    return null;
+  }
+}
+
+/* ---------- Report a broken link or concern ---------- */
+function contactEmailAddress() {
+  const email = typeof config.contactEmail === "string" ? config.contactEmail.trim() : "";
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : "";
+}
+
+/* Opens a pre-filled mail to the contact email, or jumps to the privacy section if unset. */
+function makeReportLink({ title, url, kind }) {
+  const link = document.createElement("a");
+  link.className = "report-link";
+  const label = kind === "book" ? "⚑ Report a concern" : "⚑ Report broken link";
+  link.textContent = label;
+  const itemTitle = String(title || "Untitled").trim();
+  link.setAttribute("aria-label", `${label.replace("⚑ ", "")}: ${itemTitle}`);
+  const email = contactEmailAddress();
+  if (email) {
+    const subject = `Click Book report: ${itemTitle}`;
+    const lines = [`Item: ${itemTitle}`];
+    if (url) lines.push(kind === "book" ? `File: ${url}` : `Link: ${url}`);
+    if (kind === "book") {
+      lines.push(`Page: ${window.location.origin}${window.location.pathname}#shelf`);
+    }
+    lines.push("", "What is wrong? ");
+    link.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
+      lines.join("\n")
+    )}`;
+  } else {
+    link.href = "#privacy";
+  }
+  return link;
+}
+
+/* ---------- Bookmarks ("Saved for Exams", client-side localStorage) ---------- */
+const SAVED_BOOKS_KEY = "clickbook-saved-books";
+const SAVED_LINKS_KEY = "clickbook-saved-links";
+const savedOnlyToggle = document.getElementById("savedOnlyToggle");
+const savedLinksToggle = document.getElementById("savedLinksToggle");
+let savedOnly = false;
+let savedLinksOnly = false;
+
+function readSavedSet(key) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || "[]");
+    return new Set(Array.isArray(parsed) ? parsed.filter(Boolean).map(String) : []);
+  } catch (error) {
+    return new Set();
+  }
+}
+
+function writeSavedSet(key, set) {
+  try {
+    localStorage.setItem(key, JSON.stringify([...set]));
+  } catch (error) {
+    /* ignore blocked storage */
+  }
+}
+
+const savedBooks = readSavedSet(SAVED_BOOKS_KEY);
+const savedLinks = readSavedSet(SAVED_LINKS_KEY);
+
+function updateSavedCount() {
+  if (!savedOnlyToggle) return;
+  savedOnlyToggle.textContent = `Saved for exams (${savedBooks.size})`;
+  savedOnlyToggle.setAttribute("aria-pressed", String(savedOnly));
+  savedOnlyToggle.classList.toggle("active", savedOnly);
+}
+
+function updateSavedLinksCount() {
+  if (!savedLinksToggle) return;
+  savedLinksToggle.textContent = `Saved links (${savedLinks.size})`;
+  savedLinksToggle.setAttribute("aria-pressed", String(savedLinksOnly));
+  savedLinksToggle.classList.toggle("active", savedLinksOnly);
+}
+
+function bookSaveKey(book) {
+  if (book && book.id) return String(book.id);
+  return `sample:${String((book && book.title) || "").trim().toLowerCase()}`;
+}
+
+function makeSaveButton(key, storageSet, storageKey, labelSaved, labelUnsaved) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "save-btn";
+  const apply = () => {
+    const isSaved = storageSet.has(key);
+    btn.classList.toggle("is-saved", isSaved);
+    btn.setAttribute("aria-pressed", String(isSaved));
+    btn.textContent = isSaved ? labelSaved : labelUnsaved;
+  };
+  apply();
+  btn.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (storageSet.has(key)) storageSet.delete(key);
+    else storageSet.add(key);
+    writeSavedSet(storageKey, storageSet);
+    apply();
+    if (storageKey === SAVED_BOOKS_KEY) {
+      updateSavedCount();
+      if (savedOnly) applyShelfSearch();
+    } else if (storageKey === SAVED_LINKS_KEY) {
+      updateSavedLinksCount();
+      if (savedLinksOnly) renderLinks(allLinks, chosenStandard);
+    }
+  });
+  return btn;
+}
+
+if (savedOnlyToggle) {
+  updateSavedCount();
+  savedOnlyToggle.addEventListener("click", () => {
+    savedOnly = !savedOnly;
+    updateSavedCount();
+    applyShelfSearch();
+  });
+}
+
+if (savedLinksToggle) {
+  updateSavedLinksCount();
+  savedLinksToggle.addEventListener("click", () => {
+    savedLinksOnly = !savedLinksOnly;
+    updateSavedLinksCount();
+    renderLinks(allLinks, chosenStandard);
+  });
 }
 
 function coverClass(book, index) {
@@ -284,11 +453,23 @@ function renderBooks(books, noteText) {
   books.forEach((book, index) => {
     const card = document.createElement("article");
     card.className = "book";
+    card.dataset.saveKey = bookSaveKey(book);
     if (book.tags) card.dataset.tags = String(book.tags).toLowerCase();
+    /* Tags and metadata drive the resource-type filter chips. */
+    card.dataset.meta = [
+      book.tags,
+      book.note,
+      book.source_name,
+      book.license_note,
+      book.source_url ? "official source" : "",
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
 
     const cover = document.createElement("div");
     cover.className = `book-cover ${coverClass(book, index)}`;
-    const coverUrl = book.cover_url ? safeUrl(book.cover_url) : null;
+    const coverUrl = book.cover_url ? safeBookUrl(book.cover_url) : null;
 
     if (coverUrl) {
       cover.classList.add("has-image");
@@ -314,20 +495,45 @@ function renderBooks(books, noteText) {
     /* Show the class and the subject line, for example "Standard 10 · Geography". */
     note.textContent = [book.standard, book.note].filter(Boolean).join(" · ");
 
-    card.append(cover, heading, note, makeAskAiButton());
+    card.append(cover, heading, note);
 
-    if (book.file_url) {
+    /* Optional permission/source badge (e.g. "Original Notes", "CC-BY 4.0", "OpenStax"). */
+    const badgeParts = [book.source_name, book.license_note].filter(Boolean);
+    if (badgeParts.length) {
+      const sourceHref = book.source_url ? safeUrl(book.source_url) : null;
+      const badge = document.createElement(sourceHref ? "a" : "span");
+      badge.className = "book-source-badge";
+      badge.textContent = badgeParts.join(" · ");
+      if (sourceHref) {
+        badge.href = sourceHref;
+        badge.target = "_blank";
+        badge.rel = "noopener noreferrer";
+      }
+      card.append(badge);
+    }
+
+    const fileHref = book.file_url ? safeBookUrl(book.file_url) : null;
+    const actions = document.createElement("div");
+    actions.className = "book-actions-row";
+    actions.append(
+      makeAskAiButton(),
+      makeSaveButton(bookSaveKey(book), savedBooks, SAVED_BOOKS_KEY, "★ Saved", "☆ Save"),
+      makeReportLink({ title: book.title, url: fileHref, kind: "book" })
+    );
+    card.append(actions);
+
+    if (fileHref) {
       const link = document.createElement("a");
       link.className = "book-link";
-      link.href = book.file_url;
+      link.href = fileHref;
       link.target = "_blank";
-      link.rel = "noopener";
+      link.rel = "noopener noreferrer";
       link.textContent = "Open book";
-      if (/\.pdf(?:[?#]|$)/i.test(book.file_url)) {
+      if (/\.pdf(?:[?#]|$)/i.test(fileHref)) {
         link.addEventListener("click", (event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
-          openBookReader(book, link);
+          openBookReader({ ...book, file_url: fileHref }, link);
         });
       }
       card.append(link);
@@ -377,7 +583,37 @@ function renderShelfBase(standard) {
   shelfNote.textContent = "Books are added by the librarian desk.";
 }
 
-/* Live search: hide book cards that do not match the title or subject. */
+/* Resource-type filter chips: Textbook, Notes, Practical/Lab, Question Bank, Official Link. */
+const shelfTypeChips = document.getElementById("shelfTypeChips");
+let shelfType = "";
+
+function bookMatchesType(meta, type) {
+  if (!type) return true;
+  const text = String(meta || "").toLowerCase();
+  if (type === "textbook") return /textbook|text book/.test(text);
+  if (type === "notes") return /note/.test(text);
+  if (type === "practical/lab") return /practical|\blab\b/.test(text);
+  if (type === "question bank") return /question\s*bank|question|pyq/.test(text);
+  if (type === "official link") return /official|\blink\b|source/.test(text);
+  return true;
+}
+
+if (shelfTypeChips) {
+  const chipButtons = [...shelfTypeChips.querySelectorAll("[data-shelf-type]")];
+  chipButtons.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      shelfType = chip.dataset.shelfType || "";
+      chipButtons.forEach((item) => {
+        const active = item === chip;
+        item.classList.toggle("active", active);
+        item.setAttribute("aria-pressed", String(active));
+      });
+      applyShelfSearch();
+    });
+  });
+}
+
+/* Live search, saved-only and type filter: hide book cards that do not match. */
 function applyShelfSearch() {
   const raw = shelfSearch ? shelfSearch.value.trim() : "";
   const query = raw.toLowerCase();
@@ -386,30 +622,58 @@ function applyShelfSearch() {
 
   cards.forEach((card) => {
     const haystack = `${card.textContent} ${card.dataset.tags || ""}`.toLowerCase();
-    const match = !query || haystack.includes(query);
+    const matchesQuery = !query || haystack.includes(query);
+    const matchesType = bookMatchesType(card.dataset.meta || haystack, shelfType);
+    const saveKey = card.dataset.saveKey || `sample:${(card.querySelector("h3")?.textContent || "").trim().toLowerCase()}`;
+    const matchesSaved = !savedOnly || savedBooks.has(saveKey);
+    const match = matchesQuery && matchesSaved && matchesType;
     card.hidden = !match;
     if (match) shown += 1;
   });
 
   let empty = document.getElementById("shelfNoResults");
-  if (query && cards.length && shown === 0) {
+  if ((query || savedOnly || shelfType) && cards.length && shown === 0) {
     if (!empty) {
       empty = document.createElement("p");
       empty.id = "shelfNoResults";
       empty.className = "shelf-empty";
-      empty.textContent = "No books found — request it above!";
       shelfGrid.append(empty);
     }
-    if (shelfNote) shelfNote.textContent = `No books match “${raw}”.`;
+    if (query) {
+      empty.textContent = "No books found — request it above!";
+    } else if (savedOnly && !shelfType) {
+      empty.textContent = "No saved books yet. Tap ☆ Save on any book to pin it for exams!";
+    } else {
+      empty.textContent = "No books of this type yet.";
+    }
+    if (shelfNote) {
+      shelfNote.textContent = query
+        ? `No books match “${raw}”.`
+        : savedOnly && !shelfType
+          ? "Showing saved books only."
+          : "Showing books for the selected type only.";
+    }
   } else if (empty) {
     empty.remove();
   }
 }
 
-/* Sample shelf cards get an Ask AI button too. */
+/* Sample shelf cards get Ask AI and Save buttons too. */
 function addAskAiButtons() {
   shelfGrid.querySelectorAll(".book").forEach((card) => {
-    if (!card.querySelector(".book-ai")) card.append(makeAskAiButton());
+    const title = (card.querySelector("h3")?.textContent || "").trim();
+    if (!card.dataset.saveKey) card.dataset.saveKey = `sample:${title.toLowerCase()}`;
+    if (!card.dataset.meta) card.dataset.meta = (card.textContent || "").toLowerCase();
+    if (!card.querySelector(".book-ai")) {
+      const actions = document.createElement("div");
+      actions.className = "book-actions-row";
+      actions.append(
+        makeAskAiButton(),
+        makeSaveButton(card.dataset.saveKey, savedBooks, SAVED_BOOKS_KEY, "★ Saved", "☆ Save"),
+        makeReportLink({ title, url: null, kind: "book" })
+      );
+      card.append(actions);
+    }
   });
 }
 
@@ -425,10 +689,20 @@ async function loadBooks() {
     return;
   }
 
-  const { data, error } = await db
+  let { data, error } = await db
     .from("books")
-    .select("id, title, standard, note, cover_color, file_url, cover_url, tags")
+    .select(
+      "id, title, standard, note, cover_color, file_url, cover_url, tags, source_name, source_url, license_note"
+    )
     .order("created_at", { ascending: false });
+
+  /* Fallback if source/license columns haven't been added to the live database yet. */
+  if (error) {
+    ({ data, error } = await db
+      .from("books")
+      .select("id, title, standard, note, cover_color, file_url, cover_url, tags")
+      .order("created_at", { ascending: false }));
+  }
 
   if (error) {
     shelfNote.textContent = "The shelf could not load right now.";
@@ -485,7 +759,9 @@ function renderLinks(links, standard) {
     ) {
       return;
     }
-    groups[link.category].push({ ...link, href });
+    const saveKey = link.id ? String(link.id) : `url:${href}`;
+    if (savedLinksOnly && !savedLinks.has(saveKey)) return;
+    groups[link.category].push({ ...link, href, saveKey });
   });
 
   updateLinkHeadings();
@@ -496,15 +772,24 @@ function renderLinks(links, standard) {
     grid.innerHTML = "";
 
     groups[category].forEach((link) => {
+      const item = document.createElement("div");
+      item.className = "link-item";
+
       const card = document.createElement("a");
       card.className = "link-card";
       card.href = link.href;
       card.target = "_blank";
       card.rel = "noopener noreferrer";
 
+      const topRow = document.createElement("div");
+      topRow.className = "link-card-top";
       const tag = document.createElement("span");
       tag.className = "link-tag";
       tag.textContent = link.tag || (category === "study" ? "Study" : "Game");
+      const saveBtn = makeSaveButton(link.saveKey, savedLinks, SAVED_LINKS_KEY, "★", "☆");
+      saveBtn.classList.add("link-save-btn");
+      saveBtn.setAttribute("aria-label", `Save ${link.title}`);
+      topRow.append(tag, saveBtn);
 
       const name = document.createElement("strong");
       name.textContent = link.title;
@@ -512,8 +797,9 @@ function renderLinks(links, standard) {
       const about = document.createElement("span");
       about.textContent = link.description || "";
 
-      card.append(tag, name, about);
-      grid.append(card);
+      card.append(topRow, name, about);
+      item.append(card, makeReportLink({ title: link.title, url: link.href, kind: "link" }));
+      grid.append(item);
     });
 
     const empty = groups[category].length === 0;
@@ -523,8 +809,12 @@ function renderLinks(links, standard) {
 
   if (linkStandardNote) {
     if (groups.study.length || groups.game.length) {
+      linkStandardNote.textContent = savedLinksOnly
+        ? `Showing saved links for ${standard} only.`
+        : `Showing links for ${standard}. Games are optional: take a short break if you want one.`;
+    } else if (savedLinksOnly) {
       linkStandardNote.textContent =
-        `Showing links for ${standard}. Games are optional: take a short break if you want one.`;
+        "No saved links yet. Tap ☆ on any study link or game to save it here.";
     } else {
       linkStandardNote.textContent =
         `No links for ${standard} yet. The librarian can add them from the desk.`;
@@ -746,17 +1036,23 @@ form.addEventListener("submit", async (event) => {
   let saved = false;
 
   if (db) {
-    const { error } = await db.from("requests").insert({
-      name,
-      standard,
-      purpose,
-      contact,
-      book_title: book || null,
+    /* Submit through the `request-book` Edge Function so Turnstile is verified server-side. */
+    const { data, error } = await db.functions.invoke("request-book", {
+      body: {
+        name,
+        standard,
+        purpose,
+        contact,
+        book_title: book || null,
+        turnstileToken,
+      },
     });
 
-    if (error) {
-      successText.textContent =
-        `We could not save your request. ${error.message}`;
+    if (error || !data || data.ok !== true) {
+      let msg = "Please try again in a moment.";
+      if (data && typeof data.error === "string") msg = data.error;
+      else if (error && error.message) msg = error.message;
+      successText.textContent = `We could not save your request. ${msg}`;
       success.hidden = false;
       submitButton.disabled = false;
       submitButton.textContent = "Submit request";
@@ -835,9 +1131,9 @@ if (readerModal) readerModal.setAttribute("inert", "");
 
 function openBookReader(book, opener) {
   if (!readerModal || !book) return;
-  const url = safeUrl(book.file_url);
+  const url = safeBookUrl(book.file_url);
   if (!url) {
-    window.open(book.file_url, "_blank", "noopener");
+    if (shelfNote) shelfNote.textContent = "This book link is not from an approved source.";
     return;
   }
   readerLastFocus = opener || document.activeElement;
@@ -1056,7 +1352,13 @@ async function sendAiQuestion(question) {
       },
     });
 
-    if (error) throw error;
+    if (error) {
+      let friendly = "AI tutor is currently unavailable. Try again in a moment!";
+      const status = error.context && error.context.status;
+      if (status === 429) friendly = "Too many questions right now. Please wait a minute and try again.";
+      else if (status === 503) friendly = "The AI helper is busy or not set up yet. Please try again shortly.";
+      throw new Error(friendly);
+    }
     const reply = data && typeof data.reply === "string" ? data.reply.trim() : "";
     if (!reply) throw new Error("Empty reply from the tutor");
 
@@ -1066,7 +1368,11 @@ async function sendAiQuestion(question) {
     aiHistory.push({ role: "assistant", content: reply });
   } catch (error) {
     pending.remove();
-    addAiMessage("bot", "AI tutor is currently offline. Try again in a moment!", "error");
+    const message =
+      error && error.message && /Too many|not set up|busy|unavailable/i.test(error.message)
+        ? error.message
+        : "AI tutor is currently offline. Try again in a moment!";
+    addAiMessage("bot", message, "error");
   } finally {
     aiBusy = false;
     if (askButton) askButton.disabled = false;
@@ -1090,11 +1396,95 @@ document.querySelectorAll(".ai-chip").forEach((chip) => {
   });
 });
 
-/* ---------- Offline service worker ---------- */
+/* ---------- Offline service worker & cache management ---------- */
+const BOOKS_CACHE_NAME = "click-book-books-v2";
+const offlineCacheInfo = document.getElementById("offlineCacheInfo");
+const clearOfflineBtn = document.getElementById("clearOfflineBtn");
+
+function formatCacheBytes(bytes) {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
+}
+
+async function refreshOfflineCacheInfo() {
+  if (!offlineCacheInfo) return;
+  if (!("caches" in window)) {
+    offlineCacheInfo.textContent = "Offline book saving is not supported in this browser.";
+    if (clearOfflineBtn) clearOfflineBtn.hidden = true;
+    return;
+  }
+  try {
+    const cache = await caches.open(BOOKS_CACHE_NAME);
+    const requests = await cache.keys();
+    if (!requests.length) {
+      offlineCacheInfo.textContent = "No offline books saved on this device yet.";
+      if (clearOfflineBtn) clearOfflineBtn.hidden = true;
+      return;
+    }
+    let totalBytes = 0;
+    let unknownSize = false;
+    for (const req of requests) {
+      const res = await cache.match(req);
+      if (!res) continue;
+      const len = Number(res.headers.get("content-length") || "0");
+      if (len > 0) totalBytes += len;
+      else unknownSize = true;
+    }
+    const sizeText =
+      totalBytes > 0 ? ` (${formatCacheBytes(totalBytes)}${unknownSize ? "+" : ""})` : "";
+    offlineCacheInfo.textContent =
+      `${requests.length} offline book${requests.length === 1 ? "" : "s"} saved on this device${sizeText}.`;
+    if (clearOfflineBtn) clearOfflineBtn.hidden = false;
+  } catch (error) {
+    offlineCacheInfo.textContent = "Offline cache status unavailable.";
+  }
+}
+
+if (clearOfflineBtn) {
+  clearOfflineBtn.addEventListener("click", async () => {
+    clearOfflineBtn.disabled = true;
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        await new Promise((resolve) => {
+          const channel = new MessageChannel();
+          channel.port1.onmessage = () => resolve();
+          navigator.serviceWorker.controller.postMessage(
+            { type: "CLEAR_OFFLINE_BOOKS" },
+            [channel.port2]
+          );
+          setTimeout(resolve, 1500);
+        });
+      }
+      if ("caches" in window) await caches.delete(BOOKS_CACHE_NAME);
+    } finally {
+      clearOfflineBtn.disabled = false;
+      refreshOfflineCacheInfo();
+    }
+  });
+}
+
+/* Optional privacy/copyright email from config.js */
+const privacyContact = document.getElementById("privacyContact");
+if (privacyContact && config.contactEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.contactEmail)) {
+  const emailLink = document.createElement("a");
+  emailLink.href = `mailto:${config.contactEmail}`;
+  emailLink.textContent = config.contactEmail;
+  privacyContact.textContent =
+    "Notice a broken link, want your request removed, or need a book taken down? Email ";
+  privacyContact.append(emailLink, document.createTextNode(" and we will act quickly."));
+}
+
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      /* offline mode is optional; the page still works without it */
-    });
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then(() => refreshOfflineCacheInfo())
+      .catch(() => {
+        /* offline mode is optional; the page still works without it */
+        refreshOfflineCacheInfo();
+      });
   });
+} else {
+  refreshOfflineCacheInfo();
 }

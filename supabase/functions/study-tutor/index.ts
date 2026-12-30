@@ -2,7 +2,7 @@
 // The page calls this function with the book title, subject, standard and the student question.
 // AI keys stay on the server. GEMINI_API_KEY must be set in Supabase secrets.
 // Questions go only to Gemini. There are no free keyless fallback services.
-// Each request is logged to public.ai_usage_logs and limited per IP.
+// Each request is atomically rate-limited per IP via public.rate_limit_check_and_log.
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,8 +10,9 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-// Rate limit: at most this many requests per client IP in the window.
-const RATE_LIMIT_MAX = 10;
+const MAX_BODY_BYTES = 32 * 1024;
+const STUDENT_RATE_LIMIT_MAX = 10;
+const LIBRARIAN_RATE_LIMIT_MAX = 60;
 const RATE_LIMIT_WINDOW_SECONDS = 60;
 
 function json(body: Record<string, unknown>, status = 200, extra: Record<string, string> = {}) {
@@ -33,40 +34,67 @@ function clientIp(req: Request) {
   return (first || "unknown").slice(0, 100);
 }
 
-// Admin REST helpers for ai_usage_logs (service_role key only).
+async function readJsonWithLimit(req: Request, maxBytes: number): Promise<Record<string, unknown>> {
+  const declared = Number(req.headers.get("content-length") || "0");
+  if (declared > maxBytes) throw new Error("PAYLOAD_TOO_LARGE");
+  const text = await req.text();
+  if (new TextEncoder().encode(text).length > maxBytes) throw new Error("PAYLOAD_TOO_LARGE");
+  const parsed = JSON.parse(text);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("BAD_JSON");
+  }
+  return parsed as Record<string, unknown>;
+}
+
 function dbConfig() {
   const url = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || key;
   if (!url || !key) return null;
-  return { url, key };
+  return { url, key, anonKey: anonKey || key };
 }
 
-async function countRecent(cfg: { url: string; key: string }, ip: string) {
-  const since = new Date(Date.now() - RATE_LIMIT_WINDOW_SECONDS * 1000).toISOString();
-  const query =
-    `client_ip=eq.${encodeURIComponent(ip)}` +
-    `&created_at=gte.${encodeURIComponent(since)}` +
-    `&select=id&limit=${RATE_LIMIT_MAX}`;
-  const res = await fetch(`${cfg.url}/rest/v1/ai_usage_logs?${query}`, {
-    headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
-  });
-  if (!res.ok) throw new Error(`count failed: ${res.status}`);
-  const rows = await res.json();
-  return Array.isArray(rows) ? rows.length : 0;
+async function isLibrarianRequest(cfg: { url: string; anonKey: string }, authHeader: string) {
+  if (!/^Bearer\s+/i.test(authHeader)) return false;
+  try {
+    const res = await fetch(`${cfg.url}/rest/v1/rpc/is_librarian`, {
+      method: "POST",
+      headers: {
+        apikey: cfg.anonKey,
+        Authorization: authHeader,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    if (!res.ok) return false;
+    return (await res.json()) === true;
+  } catch {
+    return false;
+  }
 }
 
-async function logUsage(cfg: { url: string; key: string }, ip: string) {
-  const res = await fetch(`${cfg.url}/rest/v1/ai_usage_logs`, {
+async function checkAndLogRateLimit(
+  cfg: { url: string; key: string },
+  bucket: string,
+  ip: string,
+  max: number
+): Promise<boolean> {
+  const res = await fetch(`${cfg.url}/rest/v1/rpc/rate_limit_check_and_log`, {
     method: "POST",
     headers: {
       apikey: cfg.key,
       Authorization: `Bearer ${cfg.key}`,
       "Content-Type": "application/json",
-      Prefer: "return=minimal",
     },
-    body: JSON.stringify({ client_ip: ip }),
+    body: JSON.stringify({
+      p_bucket: bucket,
+      p_ip: ip,
+      p_max: max,
+      p_window_seconds: RATE_LIMIT_WINDOW_SECONDS,
+    }),
   });
-  if (!res.ok) throw new Error(`insert failed: ${res.status}`);
+  if (!res.ok) throw new Error(`rate limit RPC failed: ${res.status}`);
+  return Boolean(await res.json());
 }
 
 // Clean out old log rows now and then so the table stays small.
@@ -82,30 +110,19 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-  const ip = clientIp(req);
   const cfg = dbConfig();
-  if (cfg) {
-    try {
-      const used = await countRecent(cfg, ip);
-      if (used >= RATE_LIMIT_MAX) {
-        return json(
-          { error: "Too many questions. Please wait a minute and try again." },
-          429,
-          { "Retry-After": String(RATE_LIMIT_WINDOW_SECONDS) }
-        );
-      }
-      await logUsage(cfg, ip);
-      if (Math.random() < 0.05) cleanupOldLogs(cfg);
-    } catch (error) {
-      // If the log table is unreachable, do not block students.
-      console.error("rate limit check failed", String(error));
-    }
+  if (!cfg) {
+    console.error("study-tutor missing Supabase env config");
+    return json({ error: "The AI helper is not set up yet. Please try again later." }, 503);
   }
 
   let body: Record<string, unknown>;
   try {
-    body = await req.json();
-  } catch {
+    body = await readJsonWithLimit(req, MAX_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof Error && error.message === "PAYLOAD_TOO_LARGE") {
+      return json({ error: "Question payload is too large." }, 413);
+    }
     return json({ error: "Bad JSON" }, 400);
   }
 
@@ -114,6 +131,28 @@ Deno.serve(async (req) => {
   const standard = clean(body.standard, 80);
   const question = clean(body.question, 1500);
   if (!question) return json({ error: "Question is empty" }, 400);
+
+  const ip = clientIp(req);
+  const authHeader = req.headers.get("authorization") || "";
+  const librarian = await isLibrarianRequest(cfg, authHeader);
+  const bucket = librarian ? "study-tutor-admin" : "study-tutor";
+  const maxPerWindow = librarian ? LIBRARIAN_RATE_LIMIT_MAX : STUDENT_RATE_LIMIT_MAX;
+
+  try {
+    const allowed = await checkAndLogRateLimit(cfg, bucket, ip, maxPerWindow);
+    if (!allowed) {
+      return json(
+        { error: "Too many questions. Please wait a minute and try again." },
+        429,
+        { "Retry-After": String(RATE_LIMIT_WINDOW_SECONDS) }
+      );
+    }
+    if (Math.random() < 0.05) cleanupOldLogs(cfg);
+  } catch (error) {
+    // Fail closed so a rate-limiter outage cannot burn the Gemini quota.
+    console.error("rate limit check failed", String(error));
+    return json({ error: "AI helper is temporarily unavailable. Please try again shortly." }, 503);
+  }
 
   const history = Array.isArray(body.history)
     ? body.history

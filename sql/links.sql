@@ -43,8 +43,8 @@ drop policy if exists "links_write_librarian" on public.links;
 create policy "links_write_librarian"
   on public.links for all
   to authenticated
-  using (true)
-  with check (true);
+  using (public.is_librarian())
+  with check (public.is_librarian());
 
 -- Links for each standard: 6 study links and 4 short games per standard.
 insert into public.links (title, url, tag, description, category, standard)

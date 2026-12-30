@@ -76,7 +76,67 @@ function escapeHtml(value) {
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function getAllowedFileOrigins() {
+  const origins = new Set();
+  if (typeof window !== "undefined" && window.location && window.location.origin) {
+    origins.add(window.location.origin.toLowerCase());
+  }
+  try {
+    if (config.supabaseUrl) origins.add(new URL(config.supabaseUrl).origin.toLowerCase());
+  } catch (error) {
+    /* ignore invalid supabaseUrl */
+  }
+  if (Array.isArray(config.allowedFileOrigins)) {
+    config.allowedFileOrigins.forEach((item) => {
+      try {
+        const u = new URL(item);
+        if (u.protocol === "https:") origins.add(u.origin.toLowerCase());
+      } catch (error) {
+        /* ignore invalid origin */
+      }
+    });
+  }
+  return origins;
+}
+
+function safeUrl(value) {
+  try {
+    const url = new URL(String(value || "").trim());
+    if (url.protocol === "https:") return url.href;
+    if (
+      url.protocol === "http:" &&
+      (url.hostname === "127.0.0.1" || url.hostname === "localhost")
+    ) {
+      return url.href;
+    }
+    return null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function safeBookUrl(value) {
+  const href = safeUrl(value);
+  if (!href) return null;
+  try {
+    const parsed = new URL(href);
+    const allowed = getAllowedFileOrigins();
+    if (allowed.size && !allowed.has(parsed.origin.toLowerCase())) return null;
+    return parsed.href;
+  } catch (error) {
+    return null;
+  }
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
 }
 
 /* Make "Standard 10", "standard 10 ", "Std 10" and "10" match each other. */
@@ -134,7 +194,8 @@ async function loadRequests() {
     .limit(100);
 
   if (error) {
-    requestsList.innerHTML = `<p class="admin-empty">Could not load requests: ${escapeHtml(error.message)}</p>`;
+    const p = el("p", "admin-empty", `Could not load requests: ${error.message}`);
+    requestsList.replaceChildren(p);
     await refreshStatsBar();
     return;
   }
@@ -142,41 +203,55 @@ async function loadRequests() {
   await refreshStatsBar();
 
   if (!data.length) {
-    requestsList.innerHTML = '<p class="admin-empty">No requests yet.</p>';
+    requestsList.replaceChildren(el("p", "admin-empty", "No requests yet."));
     return;
   }
 
-  requestsList.innerHTML = `
-    <div class="table-wrap">
-      <table class="request-table">
-        <thead>
-          <tr>
-            <th>Date</th><th>Student</th><th>Contact</th><th>Standard</th>
-            <th>Purpose</th><th>Book asked</th><th>Status</th><th>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${data
-            .map(
-              (row) => `<tr>
-                <td>${formatDate(row.created_at)}</td>
-                <td>${escapeHtml(row.name)}</td>
-                <td>${row.contact ? escapeHtml(row.contact) : "—"}</td>
-                <td>${escapeHtml(row.standard)}</td>
-                <td>${escapeHtml(row.purpose)}</td>
-                <td>${row.book_title ? escapeHtml(row.book_title) : "—"}</td>
-                <td><span class="status">${escapeHtml(row.status)}</span></td>
-                <td>
-                  ${row.status !== "fulfilled" ? `<button type="button" class="link-button" data-fulfill-request="${escapeHtml(row.id)}" data-title="${escapeHtml(row.book_title || "")}" data-standard="${escapeHtml(row.standard)}">Fulfill</button> ` : ""}
-                  <button type="button" class="link-button" data-delete-request="${escapeHtml(row.id)}">Delete</button>
-                </td>
-              </tr>`
-            )
-            .join("")}
-        </tbody>
-      </table>
-    </div>
-    <p class="admin-count">${data.length} request${data.length === 1 ? "" : "s"}</p>`;
+  const wrap = el("div", "table-wrap");
+  const table = el("table", "request-table");
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  ["Date", "Student", "Contact", "Standard", "Purpose", "Book asked", "Status", "Action"].forEach(
+    (label) => headRow.append(el("th", "", label))
+  );
+  thead.append(headRow);
+  const tbody = document.createElement("tbody");
+
+  data.forEach((row) => {
+    const tr = document.createElement("tr");
+    tr.append(
+      el("td", "", formatDate(row.created_at)),
+      el("td", "", row.name),
+      el("td", "", row.contact || "—"),
+      el("td", "", row.standard),
+      el("td", "", row.purpose),
+      el("td", "", row.book_title || "—")
+    );
+    const statusTd = document.createElement("td");
+    statusTd.append(el("span", "status", row.status));
+    tr.append(statusTd);
+
+    const actionTd = document.createElement("td");
+    if (row.status !== "fulfilled") {
+      const fulfillBtn = el("button", "link-button", "Fulfill");
+      fulfillBtn.type = "button";
+      fulfillBtn.dataset.fulfillRequest = String(row.id || "");
+      fulfillBtn.dataset.title = String(row.book_title || "");
+      fulfillBtn.dataset.standard = String(row.standard || "");
+      actionTd.append(fulfillBtn, document.createTextNode(" "));
+    }
+    const delBtn = el("button", "link-button", "Delete");
+    delBtn.type = "button";
+    delBtn.dataset.deleteRequest = String(row.id || "");
+    actionTd.append(delBtn);
+    tr.append(actionTd);
+    tbody.append(tr);
+  });
+
+  table.append(thead, tbody);
+  wrap.append(table);
+  const count = el("p", "admin-count", `${data.length} request${data.length === 1 ? "" : "s"}`);
+  requestsList.replaceChildren(wrap, count);
 }
 
 /* Set when the librarian clicks Fulfill. The next book save marks it fulfilled. */
@@ -220,18 +295,59 @@ requestsList.addEventListener("click", async (event) => {
 
   if (error) {
     button.disabled = false;
-    requestsList.insertAdjacentHTML(
-      "beforeend",
-      `<p class="admin-empty">Could not delete the request: ${escapeHtml(error.message)}</p>`
+    requestsList.append(
+      el("p", "admin-empty", `Could not delete the request: ${error.message}`)
     );
     return;
   }
   await loadRequests();
 });
 
+/* ---------- 30-day retention for fulfilled requests ---------- */
+const cleanFulfilledBtn = document.getElementById("cleanFulfilledBtn");
+const requestsCleanupStatus = document.getElementById("requestsCleanupStatus");
+
+if (cleanFulfilledBtn) {
+  cleanFulfilledBtn.addEventListener("click", async () => {
+    const ok = window.confirm(
+      "Delete all requests marked fulfilled that are more than 30 days old? This cannot be undone."
+    );
+    if (!ok) return;
+
+    const originalText = cleanFulfilledBtn.textContent;
+    cleanFulfilledBtn.disabled = true;
+    cleanFulfilledBtn.textContent = "Cleaning…";
+
+    const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const { count, error } = await db
+      .from("requests")
+      .delete({ count: "exact" })
+      .eq("status", "fulfilled")
+      .lt("created_at", cutoff);
+
+    cleanFulfilledBtn.disabled = false;
+    cleanFulfilledBtn.textContent = originalText;
+
+    if (error) {
+      if (requestsCleanupStatus) {
+        requestsCleanupStatus.textContent = `Could not clean requests: ${error.message}`;
+      }
+      return;
+    }
+
+    if (requestsCleanupStatus) {
+      requestsCleanupStatus.textContent =
+        count > 0
+          ? `Removed ${count} fulfilled request${count === 1 ? "" : "s"} older than 30 days.`
+          : "No fulfilled requests are older than 30 days.";
+    }
+    await loadRequests();
+  });
+}
+
 function renderAdminBooks() {
   if (!adminBooks.length) {
-    bookAdminList.innerHTML = '<p class="admin-empty">No books added yet.</p>';
+    bookAdminList.replaceChildren(el("p", "admin-empty", "No books added yet."));
     return;
   }
 
@@ -240,41 +356,78 @@ function renderAdminBooks() {
   const rows = adminBooks.filter((book) => {
     if (standard && normalizeStandard(book.standard) !== normalizeStandard(standard)) return false;
     if (!query) return true;
-    return [book.title, book.note, book.tags].some((value) =>
+    return [book.title, book.note, book.tags, book.source_name, book.license_note].some((value) =>
       String(value || "").toLowerCase().includes(query)
     );
   });
 
   if (!rows.length) {
-    bookAdminList.innerHTML = '<p class="admin-empty">No books match this search.</p>';
+    bookAdminList.replaceChildren(el("p", "admin-empty", "No books match this search."));
     return;
   }
 
-  bookAdminList.innerHTML = rows
-    .map(
-      (book) => `<div class="book-admin-row" data-id="${book.id}">
-        <span class="swatch ${escapeHtml(book.cover_color || "cover-1")}"></span>
-        <div class="book-admin-text">
-          <strong>${escapeHtml(book.title)}</strong>
-          <span>${escapeHtml(book.standard)}${book.note ? " · " + escapeHtml(book.note) : ""}</span>
-        </div>
-        ${book.file_url ? `<a href="${book.file_url}" target="_blank" rel="noopener">File</a>` : ""}
-        <button type="button" class="link-button" data-edit="${book.id}">Edit</button>
-        <button type="button" class="link-button" data-delete="${book.id}">Remove</button>
-      </div>`
-    )
-    .join("");
+  const allowedCovers = new Set(["cover-1", "cover-2", "cover-3", "cover-4"]);
+  const nodes = rows.map((book) => {
+    const row = el("div", "book-admin-row");
+    row.dataset.id = String(book.id || "");
+    const coverColor = allowedCovers.has(book.cover_color) ? book.cover_color : "cover-1";
+    row.append(el("span", `swatch ${coverColor}`));
+
+    const textWrap = el("div", "book-admin-text");
+    textWrap.append(el("strong", "", book.title || "Untitled"));
+    const metaParts = [book.standard];
+    if (book.note) metaParts.push(book.note);
+    if (book.source_name) metaParts.push(book.source_name);
+    if (book.license_note) metaParts.push(book.license_note);
+    textWrap.append(el("span", "", metaParts.filter(Boolean).join(" · ")));
+    row.append(textWrap);
+
+    const fileHref = book.file_url ? safeBookUrl(book.file_url) : null;
+    if (fileHref) {
+      const link = el("a", "", "File");
+      link.href = fileHref;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      row.append(link);
+    }
+
+    const editBtn = el("button", "link-button", "Edit");
+    editBtn.type = "button";
+    editBtn.dataset.edit = String(book.id || "");
+    const delBtn = el("button", "link-button", "Remove");
+    delBtn.type = "button";
+    delBtn.dataset.delete = String(book.id || "");
+    row.append(editBtn, delBtn);
+    return row;
+  });
+
+  bookAdminList.replaceChildren(...nodes);
 }
 
 async function loadBooks() {
   const { data, error } = await db
     .from("books")
-    .select("id, title, standard, note, cover_color, file_url, cover_url, tags")
+    .select(
+      "id, title, standard, note, cover_color, file_url, cover_url, tags, source_name, source_url, license_note"
+    )
     .order("created_at", { ascending: false });
 
   if (error) {
-    adminBooks = [];
-    bookAdminList.innerHTML = `<p class="admin-empty">Could not load books: ${escapeHtml(error.message)}</p>`;
+    /* Fallback for databases where source/license columns have not been added yet. */
+    const fallback = await db
+      .from("books")
+      .select("id, title, standard, note, cover_color, file_url, cover_url, tags")
+      .order("created_at", { ascending: false });
+    if (fallback.error) {
+      adminBooks = [];
+      bookAdminList.replaceChildren(
+        el("p", "admin-empty", `Could not load books: ${fallback.error.message}`)
+      );
+      await refreshStatsBar();
+      return;
+    }
+    adminBooks = fallback.data || [];
+    renderAdminBooks();
     await refreshStatsBar();
     return;
   }
@@ -294,7 +447,7 @@ function linkStandards(link) {
 
 function renderAdminLinks() {
   if (!adminLinks.length) {
-    linkAdminList.innerHTML = '<p class="admin-empty">No links added yet.</p>';
+    linkAdminList.replaceChildren(el("p", "admin-empty", "No links added yet."));
     return;
   }
 
@@ -316,35 +469,46 @@ function renderAdminLinks() {
   });
 
   if (!rows.length) {
-    linkAdminList.innerHTML = '<p class="admin-empty">No links match this search.</p>';
+    linkAdminList.replaceChildren(el("p", "admin-empty", "No links match this search."));
     return;
   }
 
-  linkAdminList.innerHTML = rows
-    .map((link) => {
-      const href = /^https?:\/\//i.test(link.url) ? escapeHtml(link.url) : "#";
-      const standards = linkStandards(link);
-      const standardsText = standards.length ? standards.join(", ") : "All standards";
-      const health = linkHealth.get(link.id);
-      const healthTag =
-        health === true
-          ? '<span class="health-tag ok">OK</span>'
-          : health === false
-            ? '<span class="health-tag bad">Broken</span>'
-            : "";
-      return `<div class="book-admin-row">
-        <span class="link-type">${link.category === "game" ? "Game" : "Study"}</span>
-        <div class="book-admin-text">
-          <strong>${escapeHtml(link.title)}</strong>
-          <span>${escapeHtml(link.url)}${link.tag ? " · " + escapeHtml(link.tag) : ""} · ${escapeHtml(standardsText)}</span>
-        </div>
-        ${healthTag}
-        <a href="${href}" target="_blank" rel="noopener noreferrer">Open</a>
-        <button type="button" class="link-button" data-edit-link="${escapeHtml(link.id)}">Edit</button>
-        <button type="button" class="link-button" data-delete-link="${escapeHtml(link.id)}">Delete</button>
-      </div>`;
-    })
-    .join("");
+  const nodes = rows.map((link) => {
+    const row = el("div", "book-admin-row");
+    row.append(el("span", "link-type", link.category === "game" ? "Game" : "Study"));
+
+    const textWrap = el("div", "book-admin-text");
+    textWrap.append(el("strong", "", link.title || "Untitled"));
+    const standards = linkStandards(link);
+    const standardsText = standards.length ? standards.join(", ") : "All standards";
+    const detail = [link.url, link.tag, standardsText].filter(Boolean).join(" · ");
+    textWrap.append(el("span", "", detail));
+    row.append(textWrap);
+
+    const health = linkHealth.get(link.id);
+    if (health === true) row.append(el("span", "health-tag ok", "OK"));
+    else if (health === false) row.append(el("span", "health-tag bad", "Broken"));
+
+    const href = safeUrl(link.url);
+    if (href) {
+      const openLink = el("a", "", "Open");
+      openLink.href = href;
+      openLink.target = "_blank";
+      openLink.rel = "noopener noreferrer";
+      row.append(openLink);
+    }
+
+    const editBtn = el("button", "link-button", "Edit");
+    editBtn.type = "button";
+    editBtn.dataset.editLink = String(link.id || "");
+    const delBtn = el("button", "link-button", "Delete");
+    delBtn.type = "button";
+    delBtn.dataset.deleteLink = String(link.id || "");
+    row.append(editBtn, delBtn);
+    return row;
+  });
+
+  linkAdminList.replaceChildren(...nodes);
 }
 
 async function loadLinks() {
@@ -355,7 +519,9 @@ async function loadLinks() {
 
   if (error) {
     adminLinks = [];
-    linkAdminList.innerHTML = `<p class="admin-empty">Could not load links: ${escapeHtml(error.message)}</p>`;
+    linkAdminList.replaceChildren(
+      el("p", "admin-empty", `Could not load links: ${error.message}`)
+    );
     await refreshStatsBar();
     return;
   }
@@ -471,15 +637,86 @@ logoutBtn.addEventListener("click", async () => {
 });
 
 /* ---------- Storage space ---------- */
-/* The free Supabase plan gives 1 GB for book files. Keep 100 MB free. */
-const STORAGE_LIMIT_BYTES = 1024 * 1024 * 1024;
-const STORAGE_SAFE_BYTES = 900 * 1024 * 1024;
+/* The free Supabase plan gives 1 GB for book files (keep 100 MB free).
+   Cloudflare R2 gives 10 GB (keep 0.5 GB free). */
+const SUPABASE_STORAGE_LIMIT_BYTES = 1024 * 1024 * 1024;
+const SUPABASE_STORAGE_SAFE_BYTES = 900 * 1024 * 1024;
+const R2_STORAGE_LIMIT_BYTES = 10 * 1024 * 1024 * 1024;
+const R2_STORAGE_SAFE_BYTES = Math.round(9.5 * 1024 * 1024 * 1024);
+
+/* Set from GET /usage when the Worker reports its bucket limit. */
+let r2LimitFromWorker = 0;
+
+/* HTTPS base URL of the Cloudflare R2 Worker, or "" when it is not configured. */
+function r2BaseUrl() {
+  const raw = config.r2WorkerUrl;
+  if (typeof raw !== "string") return "";
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== "https:") return "";
+    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`;
+  } catch (error) {
+    return "";
+  }
+}
+
+function usingR2() {
+  return Boolean(r2BaseUrl());
+}
 
 function formatBytes(bytes) {
-  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  if (bytes >= 1024 * 1024 * 1024) {
+    const gb = bytes / (1024 * 1024 * 1024);
+    return `${gb % 1 === 0 ? gb.toFixed(0) : gb.toFixed(2)} GB`;
+  }
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${bytes} B`;
+}
+
+function storageQuota() {
+  if (usingR2()) {
+    const limitBytes = r2LimitFromWorker || R2_STORAGE_LIMIT_BYTES;
+    return {
+      limitBytes,
+      safeBytes: Math.min(R2_STORAGE_SAFE_BYTES, Math.round(limitBytes * 0.95)),
+      label: formatBytes(limitBytes),
+    };
+  }
+  return {
+    limitBytes: SUPABASE_STORAGE_LIMIT_BYTES,
+    safeBytes: SUPABASE_STORAGE_SAFE_BYTES,
+    label: formatBytes(SUPABASE_STORAGE_LIMIT_BYTES),
+  };
+}
+
+async function getLibrarianToken() {
+  const { data, error } = await db.auth.getSession();
+  if (error || !data.session || !data.session.access_token) {
+    throw new Error("Please sign in again.");
+  }
+  return data.session.access_token;
+}
+
+/* Call the R2 Worker with the signed-in librarian's Supabase JWT. */
+async function r2Request(path, options = {}) {
+  const base = r2BaseUrl();
+  if (!base) throw new Error("R2 storage is not configured.");
+  const token = await getLibrarianToken();
+  const response = await fetch(`${base}${path}`, {
+    ...options,
+    headers: { ...(options.headers || {}), Authorization: `Bearer ${token}` },
+  });
+  let data = null;
+  try {
+    data = await response.json();
+  } catch (error) {
+    data = null;
+  }
+  if (!response.ok) {
+    throw new Error((data && data.error) || `R2 storage said ${response.status}`);
+  }
+  return data || {};
 }
 
 function storagePathFromUrl(url) {
@@ -495,24 +732,132 @@ function storagePathFromUrl(url) {
   }
 }
 
-async function listStorageFiles() {
-  const { data, error } = await db.storage.from("book-files").list("", { limit: 1000 });
+function r2KeyFromUrl(url) {
+  if (!url || !usingR2()) return null;
+  try {
+    const parsed = new URL(url);
+    const base = new URL(r2BaseUrl());
+    if (parsed.origin.toLowerCase() !== base.origin.toLowerCase()) return null;
+    if (!parsed.pathname.startsWith("/files/")) return null;
+    const key = decodeURIComponent(parsed.pathname.slice("/files/".length));
+    return key || null;
+  } catch (error) {
+    return null;
+  }
+}
+
+/* Find which storage holds a file URL. Old Supabase URLs stay readable forever. */
+function storageRefFromUrl(url) {
+  const supabasePath = storagePathFromUrl(url);
+  if (supabasePath) return { store: "supabase", key: supabasePath };
+  const r2Key = r2KeyFromUrl(url);
+  if (r2Key) return { store: "r2", key: r2Key };
+  return null;
+}
+
+/* Upload one file to the R2 Worker when set, else to Supabase Storage. */
+async function uploadToStorage(blob, name, contentType) {
+  if (usingR2()) {
+    if (!contentType) throw new Error("Missing file type for upload.");
+    const data = await r2Request(`/upload/${encodeURIComponent(name)}`, {
+      method: "PUT",
+      headers: { "Content-Type": contentType },
+      body: blob,
+    });
+    if (!data.key || !data.url) throw new Error("R2 storage did not return a file URL.");
+    return { ref: { store: "r2", key: data.key }, publicUrl: data.url };
+  }
+
+  const { error } = await db.storage.from("book-files").upload(name, blob, {
+    cacheControl: "3600",
+    upsert: false,
+    ...(contentType ? { contentType } : {}),
+  });
   if (error) throw new Error(error.message);
-  return data || [];
+  const { data } = db.storage.from("book-files").getPublicUrl(name);
+  return { ref: { store: "supabase", key: name }, publicUrl: data.publicUrl };
+}
+
+/* Delete files from whichever store holds them. strict=true throws on first error. */
+async function deleteStorageRefs(refs, strict = false) {
+  const errors = [];
+  for (const ref of refs || []) {
+    if (!ref || !ref.key) continue;
+    if (ref.store === "r2") {
+      try {
+        await r2Request(`/files/${encodeURIComponent(ref.key)}`, { method: "DELETE" });
+      } catch (error) {
+        if (strict) errors.push(error.message);
+        else console.warn("R2 delete skipped:", error.message);
+      }
+    } else if (ref.store === "supabase") {
+      try {
+        const { error } = await db.storage.from("book-files").remove([ref.key]);
+        if (error) throw new Error(error.message);
+      } catch (error) {
+        if (strict) errors.push(error.message);
+        else console.warn("Storage delete skipped:", error.message);
+      }
+    }
+  }
+  if (strict && errors.length) throw new Error(errors.join("; "));
+}
+
+/* Paginate Supabase listing so usage/cleanup stays accurate past 100 or 1,000 files. */
+async function listSupabaseFiles() {
+  const pageSize = 100;
+  let offset = 0;
+  const all = [];
+  while (true) {
+    const { data, error } = await db.storage
+      .from("book-files")
+      .list("", { limit: pageSize, offset, sortBy: { column: "name", order: "asc" } });
+    if (error) throw new Error(error.message);
+    if (!data || !data.length) break;
+    data.forEach((item) => {
+      if (item && item.id !== null) all.push(item);
+    });
+    if (data.length < pageSize) break;
+    offset += pageSize;
+  }
+  return all;
+}
+
+async function listR2Files() {
+  const data = await r2Request("/usage");
+  if (typeof data.limitBytes === "number" && data.limitBytes > 0) {
+    r2LimitFromWorker = data.limitBytes;
+  }
+  const files = Array.isArray(data.files) ? data.files : [];
+  return files.map((file) => ({
+    name: file.key,
+    metadata: { size: Number(file.size) || 0 },
+  }));
+}
+
+/* Files in the active store: R2 when configured, else Supabase Storage. */
+async function listStorageFiles() {
+  return usingR2() ? listR2Files() : listSupabaseFiles();
 }
 
 async function refreshStorageUsage() {
   if (!storageUsage) return;
+  const initialQuota = storageQuota();
+  if (statStorageTop) statStorageTop.textContent = `\u2014 / ${initialQuota.label}`;
   try {
     const files = await listStorageFiles();
+    const quota = storageQuota();
     const used = files.reduce((sum, file) => sum + (file.metadata?.size || 0), 0);
-    const percent = Math.min(100, Math.round((used / STORAGE_LIMIT_BYTES) * 100));
+    const percent = Math.min(100, Math.round((used / quota.limitBytes) * 100));
+    const storeLabel = usingR2() ? " on Cloudflare R2" : "";
     storageUsage.textContent =
-      `Storage: ${formatBytes(used)} of 1 GB used (${percent}%), ` +
+      `Storage${storeLabel}: ${formatBytes(used)} of ${quota.label} used (${percent}%), ` +
       `${files.length} file${files.length === 1 ? "" : "s"}.` +
-      (used >= STORAGE_SAFE_BYTES ? " Space is almost full. Remove old books or clean unused files." : "");
-    storageUsage.classList.toggle("storage-warn", used >= STORAGE_SAFE_BYTES);
-    if (statStorageTop) statStorageTop.textContent = `${formatBytes(used)} / 1 GB`;
+      (used >= quota.safeBytes
+        ? " Space is almost full. Remove old books or clean unused files."
+        : "");
+    storageUsage.classList.toggle("storage-warn", used >= quota.safeBytes);
+    if (statStorageTop) statStorageTop.textContent = `${formatBytes(used)} / ${quota.label}`;
   } catch (error) {
     storageUsage.textContent = `Could not read storage use: ${error.message}`;
   }
@@ -530,30 +875,49 @@ if (cleanStorageBtn) {
 
     try {
       const files = await listStorageFiles();
+      /* During migration, also clean old unused files left in Supabase Storage. */
+      const legacyFiles = usingR2() ? await listSupabaseFiles().catch(() => []) : [];
       const { data: books, error } = await db.from("books").select("file_url, cover_url");
       if (error) throw new Error(error.message);
 
-      const usedPaths = new Set(
-        books
-          .flatMap((book) => [
-            storagePathFromUrl(book.file_url),
-            storagePathFromUrl(book.cover_url),
-          ])
-          .filter(Boolean)
+      const usedRefs = books
+        .flatMap((book) => [
+          storageRefFromUrl(book.file_url),
+          storageRefFromUrl(book.cover_url),
+        ])
+        .filter(Boolean);
+      const usedR2Keys = new Set(
+        usedRefs.filter((ref) => ref.store === "r2").map((ref) => ref.key)
       );
-      const unused = files.filter((file) => !usedPaths.has(file.name));
+      const usedSupabasePaths = new Set(
+        usedRefs.filter((ref) => ref.store === "supabase").map((ref) => ref.key)
+      );
 
-      if (!unused.length) {
+      const unusedR2 = usingR2() ? files.filter((file) => !usedR2Keys.has(file.name)) : [];
+      const unusedSupabase = (usingR2() ? legacyFiles : files).filter(
+        (file) => !usedSupabasePaths.has(file.name)
+      );
+      const totalUnused = unusedR2.length + unusedSupabase.length;
+
+      if (!totalUnused) {
         storageUsage.textContent = "No unused files found. Nothing to clean.";
       } else {
-        const freed = unused.reduce((sum, file) => sum + (file.metadata?.size || 0), 0);
-        const { error: removeError } = await db.storage
-          .from("book-files")
-          .remove(unused.map((file) => file.name));
-        if (removeError) throw new Error(removeError.message);
+        const freed = [...unusedR2, ...unusedSupabase].reduce(
+          (sum, file) => sum + (file.metadata?.size || 0),
+          0
+        );
+        if (unusedSupabase.length) {
+          const { error: removeError } = await db.storage
+            .from("book-files")
+            .remove(unusedSupabase.map((file) => file.name));
+          if (removeError) throw new Error(removeError.message);
+        }
+        for (const file of unusedR2) {
+          await r2Request(`/files/${encodeURIComponent(file.name)}`, { method: "DELETE" });
+        }
         await refreshStorageUsage();
         storageUsage.textContent =
-          `Removed ${unused.length} unused file${unused.length === 1 ? "" : "s"} ` +
+          `Removed ${totalUnused} unused file${totalUnused === 1 ? "" : "s"} ` +
           `(${formatBytes(freed)} freed). ` + storageUsage.textContent;
       }
     } catch (error) {
@@ -619,10 +983,12 @@ backupBtn.addEventListener("click", async () => {
       books: books.data,
       links: links.data,
       files: [],
+      covers: [],
     };
 
     const day = new Date().toISOString().slice(0, 10);
     const withFile = books.data.filter((book) => book.file_url);
+    const withCover = books.data.filter((book) => book.cover_url);
 
     if (typeof window.JSZip !== "function") {
       // The ZIP library did not load. Still save the data file.
@@ -675,6 +1041,33 @@ backupBtn.addEventListener("click", async () => {
       }
     }
 
+    for (let i = 0; i < withCover.length; i += 1) {
+      const book = withCover[i];
+      backupStatus.textContent = `Downloading cover ${i + 1} of ${withCover.length}: ${book.title}…`;
+      try {
+        const response = await fetch(book.cover_url);
+        if (!response.ok) throw new Error(`server said ${response.status}`);
+        const blob = await response.blob();
+        let zipPath = `book-covers/${safeFileBase(book.title)}.webp`;
+        let n = 2;
+        while (usedNames.has(zipPath.toLowerCase())) {
+          zipPath = `book-covers/${safeFileBase(book.title)} (${n}).webp`;
+          n += 1;
+        }
+        usedNames.add(zipPath.toLowerCase());
+        zip.file(zipPath, blob, { binary: true });
+        backup.covers.push({
+          book_id: book.id,
+          title: book.title,
+          zip_path: zipPath,
+          source_url: book.cover_url,
+          size_bytes: blob.size,
+        });
+      } catch (error) {
+        missing.push(`cover for ${book.title} (${error.message})`);
+      }
+    }
+
     zip.file("backup.json", JSON.stringify(backup, null, 2));
 
     backupStatus.textContent = "Packing ZIP file…";
@@ -690,11 +1083,11 @@ backupBtn.addEventListener("click", async () => {
 
     const parts = [];
     if (missing.length) {
-      parts.push(`${missing.length} book file${missing.length === 1 ? "" : "s"} could not be downloaded: ${missing.join(", ")}.`);
+      parts.push(`${missing.length} asset${missing.length === 1 ? "" : "s"} could not be downloaded: ${missing.join(", ")}.`);
     }
     backupStatus.textContent =
       `Saved ${fileName}: ${requests.data.length} requests, ${books.data.length} books ` +
-      `(${backup.files.length} file${backup.files.length === 1 ? "" : "s"} inside), ` +
+      `(${backup.files.length} file${backup.files.length === 1 ? "" : "s"}, ${backup.covers.length} cover${backup.covers.length === 1 ? "" : "s"} inside), ` +
       `${links.data.length} links.` + (parts.length ? ` ${parts.join(" ")}` : "");
   } catch (error) {
     backupStatus.textContent = `Could not make the backup: ${error.message}`;
@@ -713,6 +1106,7 @@ function normalizeTime(value) {
 function requestFingerprint(row) {
   return [
     row.name ?? "",
+    row.contact ?? "",
     row.standard ?? "",
     row.purpose ?? "",
     row.book_title ?? "",
@@ -743,15 +1137,17 @@ function linkKey(row) {
   return `${url}|${standards.join(",")}`;
 }
 
-async function uploadRestoredFile(blob, originalName, index) {
+async function uploadRestoredFile(blob, originalName, index, contentType) {
   const safeName = String(originalName || "book.pdf").replace(/[^a-zA-Z0-9._-]/g, "-");
   const path = `${Date.now()}-${index}-${safeName}`;
-  const { error } = await db.storage
-    .from("book-files")
-    .upload(path, blob, { cacheControl: "3600", upsert: false });
-  if (error) throw new Error(error.message);
-  const { data } = db.storage.from("book-files").getPublicUrl(path);
-  return data.publicUrl;
+  let type = contentType || blob.type || "";
+  if (!type || type === "application/octet-stream") {
+    if (/\.epub$/i.test(safeName)) type = "application/epub+zip";
+    else if (/\.webp$/i.test(safeName)) type = "image/webp";
+    else type = "application/pdf";
+  }
+  const uploaded = await uploadToStorage(blob, path, type);
+  return { path, publicUrl: uploaded.publicUrl, ref: uploaded.ref };
 }
 
 async function restoreBackup(file) {
@@ -786,14 +1182,16 @@ async function restoreBackup(file) {
     const backupBooks = Array.isArray(backup.books) ? backup.books : [];
     const backupLinks = Array.isArray(backup.links) ? backup.links : [];
     const backupFiles = Array.isArray(backup.files) ? backup.files : [];
+    const backupCovers = Array.isArray(backup.covers) ? backup.covers : [];
     const fileByBook = new Map(backupFiles.map((item) => [item.book_id, item]));
+    const coverByBook = new Map(backupCovers.map((item) => [item.book_id, item]));
     const errors = [];
 
     /* Requests: add only rows that are not there yet. */
     backupStatus.textContent = "Checking requests…";
     const existingRequests = await db
       .from("requests")
-      .select("id, name, standard, purpose, book_title, created_at");
+      .select("id, name, contact, standard, purpose, book_title, created_at");
     if (existingRequests.error) {
       throw new Error(`could not read requests (${existingRequests.error.message})`);
     }
@@ -843,7 +1241,9 @@ async function restoreBackup(file) {
 
       backupStatus.textContent = `Restoring book: ${book.title || "untitled"}…`;
       let fileUrl = book.file_url ?? null;
+      let coverUrl = book.cover_url ?? null;
       let uploadedFile = false;
+      const uploadedRefs = [];
       const fileInfo = book.id ? fileByBook.get(book.id) : null;
       const entry = zip && fileInfo && fileInfo.zip_path ? zip.file(fileInfo.zip_path) : null;
 
@@ -851,10 +1251,26 @@ async function restoreBackup(file) {
         try {
           const blob = await entry.async("blob");
           const originalName = String(fileInfo.zip_path).split("/").pop();
-          fileUrl = await uploadRestoredFile(blob, originalName, i + 1);
+          const uploaded = await uploadRestoredFile(blob, originalName, i + 1);
+          fileUrl = uploaded.publicUrl;
+          uploadedRefs.push(uploaded.ref);
           uploadedFile = true;
         } catch (error) {
           errors.push(`file for ${book.title || "untitled"}: ${error.message}`);
+        }
+      }
+
+      const coverInfo = book.id ? coverByBook.get(book.id) : null;
+      const coverEntry = zip && coverInfo && coverInfo.zip_path ? zip.file(coverInfo.zip_path) : null;
+      if (coverEntry) {
+        try {
+          const blob = await coverEntry.async("blob");
+          const originalName = String(coverInfo.zip_path).split("/").pop();
+          const uploaded = await uploadRestoredFile(blob, originalName, i + 1, "image/webp");
+          coverUrl = uploaded.publicUrl;
+          uploadedRefs.push(uploaded.ref);
+        } catch (error) {
+          errors.push(`cover for ${book.title || "untitled"}: ${error.message}`);
         }
       }
 
@@ -864,14 +1280,20 @@ async function restoreBackup(file) {
         note: book.note ?? null,
         cover_color: book.cover_color || "cover-1",
         file_url: fileUrl,
-        cover_url: book.cover_url ?? null,
+        cover_url: coverUrl,
         tags: book.tags ?? null,
       };
+      if (book.source_name) payload.source_name = book.source_name;
+      if (book.source_url) payload.source_url = safeUrl(book.source_url) || null;
+      if (book.license_note) payload.license_note = book.license_note;
       if (book.id) payload.id = book.id;
       if (book.created_at) payload.created_at = book.created_at;
 
       const { error } = await db.from("books").insert(payload);
       if (error) {
+        if (uploadedRefs.length) {
+          await deleteStorageRefs(uploadedRefs).catch(() => {});
+        }
         errors.push(`book ${book.title || "untitled"}: ${error.message}`);
         continue;
       }
@@ -1130,19 +1552,31 @@ function titleFromFileName(name) {
   );
 }
 
-/* Upload and save one book. Returns an error text, or empty string on success. */
-async function uploadOneBook({ title, standard, note, tags, cover, file }) {
+/* Upload and save one book. Cleans up uploaded storage files if the DB insert fails. */
+async function uploadOneBook({
+  title,
+  standard,
+  note,
+  tags,
+  sourceName,
+  sourceUrl,
+  licenseNote,
+  cover,
+  file,
+}) {
   let fileUrl = null;
   let coverUrl = null;
+  const uploadedRefs = [];
 
   if (file) {
-    /* Stop before the free 1 GB of file space is full. */
+    /* Stop before the free storage quota is full. */
     try {
       const files = await listStorageFiles();
+      const quota = storageQuota();
       const used = files.reduce((sum, item) => sum + (item.metadata?.size || 0), 0);
-      if (used + file.size > STORAGE_SAFE_BYTES) {
+      if (used + file.size > quota.safeBytes) {
         return (
-          `Not enough free space. The book files use ${formatBytes(used)} of 1 GB. ` +
+          `Not enough free space. The book files use ${formatBytes(used)} of ${quota.label}. ` +
           "Remove old books or press Clean unused files, then try again."
         );
       }
@@ -1151,6 +1585,7 @@ async function uploadOneBook({ title, standard, note, tags, cover, file }) {
     }
 
     const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    const uploadType = isPdf ? "application/pdf" : "application/epub+zip";
 
     /* Make the cover from page 1. If it fails, the book still goes up. */
     let coverBlob = null;
@@ -1165,39 +1600,27 @@ async function uploadOneBook({ title, standard, note, tags, cover, file }) {
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
     const stamp = Date.now();
     const path = `${stamp}-${safeName}`;
-    const { error: uploadError } = await db.storage
-      .from("book-files")
-      .upload(path, file, {
-        cacheControl: "3600",
-        upsert: false,
-        contentType: file.type || (isPdf ? "application/pdf" : "application/epub+zip"),
-      });
-
-    if (uploadError) return `Upload failed for ${file.name}: ${uploadError.message}`;
-
-    const { data: publicUrl } = db.storage.from("book-files").getPublicUrl(path);
-    fileUrl = publicUrl.publicUrl;
+    try {
+      const uploaded = await uploadToStorage(file, path, uploadType);
+      uploadedRefs.push(uploaded.ref);
+      fileUrl = uploaded.publicUrl;
+    } catch (error) {
+      return `Upload failed for ${file.name}: ${error.message}`;
+    }
 
     if (coverBlob) {
       const coverPath = `${stamp}-cover.webp`;
-      const { error: coverUploadError } = await db.storage
-        .from("book-files")
-        .upload(coverPath, coverBlob, {
-          cacheControl: "3600",
-          upsert: false,
-          contentType: "image/webp",
-        });
-
-      if (coverUploadError) {
-        console.warn("Cover upload skipped:", coverUploadError.message);
-      } else {
-        const { data: coverData } = db.storage.from("book-files").getPublicUrl(coverPath);
-        coverUrl = coverData.publicUrl;
+      try {
+        const uploadedCover = await uploadToStorage(coverBlob, coverPath, "image/webp");
+        uploadedRefs.push(uploadedCover.ref);
+        coverUrl = uploadedCover.publicUrl;
+      } catch (error) {
+        console.warn("Cover upload skipped:", error.message);
       }
     }
   }
 
-  const { error } = await db.from("books").insert({
+  const payload = {
     title,
     standard,
     note: note || null,
@@ -1205,9 +1628,27 @@ async function uploadOneBook({ title, standard, note, tags, cover, file }) {
     file_url: fileUrl,
     cover_url: coverUrl,
     tags: tags || null,
-  });
+    source_name: sourceName || null,
+    source_url: sourceUrl || null,
+    license_note: licenseNote || null,
+  };
 
-  return error ? `Could not save ${title}: ${error.message}` : "";
+  let { error } = await db.from("books").insert(payload);
+  /* Graceful fallback if DB hasn't run the source/license column migration yet. */
+  if (error && /source_name|source_url|license_note/i.test(error.message || "")) {
+    delete payload.source_name;
+    delete payload.source_url;
+    delete payload.license_note;
+    ({ error } = await db.from("books").insert(payload));
+  }
+
+  if (error) {
+    if (uploadedRefs.length) {
+      await deleteStorageRefs(uploadedRefs).catch(() => {});
+    }
+    return `Could not save ${title}: ${error.message}`;
+  }
+  return "";
 }
 
 bookForm.addEventListener("submit", async (event) => {
@@ -1219,6 +1660,17 @@ bookForm.addEventListener("submit", async (event) => {
   const note = document.getElementById("bookNote").value.trim();
   const tagsField = document.getElementById("bookTags");
   const tagsInput = tagsField ? tagsField.value.trim() : "";
+  const sourceNameField = document.getElementById("bookSourceName");
+  const sourceUrlField = document.getElementById("bookSourceUrl");
+  const licenseNoteField = document.getElementById("bookLicenseNote");
+  const sourceName = sourceNameField ? sourceNameField.value.trim() : "";
+  const rawSourceUrl = sourceUrlField ? sourceUrlField.value.trim() : "";
+  const sourceUrl = rawSourceUrl ? safeUrl(rawSourceUrl) : null;
+  if (rawSourceUrl && !sourceUrl) {
+    bookError.textContent = "Official source URL must be a full https:// web address.";
+    return;
+  }
+  const licenseNote = licenseNoteField ? licenseNoteField.value.trim() : "";
   const cover = document.getElementById("bookCover").value;
   const files = Array.from(bookFileInput.files || []);
   const isBatch = files.length > 1;
@@ -1281,6 +1733,9 @@ bookForm.addEventListener("submit", async (event) => {
       standard,
       note,
       tags,
+      sourceName,
+      sourceUrl,
+      licenseNote,
       cover,
       file: job.file,
     });
@@ -1341,6 +1796,12 @@ async function editBookInline(bookId) {
   if (newNote === null) return;
   const newTags = window.prompt("Edit topic tags (comma-separated):", book.tags || "");
   if (newTags === null) return;
+  const newSourceName = window.prompt("Edit source / publisher (optional):", book.source_name || "");
+  if (newSourceName === null) return;
+  const newSourceUrl = window.prompt("Edit official source URL (optional, https://...):", book.source_url || "");
+  if (newSourceUrl === null) return;
+  const newLicense = window.prompt("Edit permission / license note (optional):", book.license_note || "");
+  if (newLicense === null) return;
 
   const title = newTitle.trim();
   if (!title) {
@@ -1348,8 +1809,28 @@ async function editBookInline(bookId) {
     return;
   }
 
-  const updates = { title, note: newNote.trim() || null, tags: newTags.trim() || null };
-  const { error } = await db.from("books").update(updates).eq("id", bookId);
+  const trimmedSourceUrl = newSourceUrl.trim();
+  const validatedSourceUrl = trimmedSourceUrl ? safeUrl(trimmedSourceUrl) : null;
+  if (trimmedSourceUrl && !validatedSourceUrl) {
+    bookError.textContent = "Official source URL must be a full https:// web address.";
+    return;
+  }
+
+  const updates = {
+    title,
+    note: newNote.trim() || null,
+    tags: newTags.trim() || null,
+    source_name: newSourceName.trim() || null,
+    source_url: validatedSourceUrl,
+    license_note: newLicense.trim() || null,
+  };
+  let { error } = await db.from("books").update(updates).eq("id", bookId);
+  if (error && /source_name|source_url|license_note/i.test(error.message || "")) {
+    delete updates.source_name;
+    delete updates.source_url;
+    delete updates.license_note;
+    ({ error } = await db.from("books").update(updates).eq("id", bookId));
+  }
   if (error) {
     bookError.textContent = `Could not update the book: ${error.message}`;
     return;
@@ -1428,16 +1909,17 @@ bookAdminList.addEventListener("click", async (event) => {
     return;
   }
 
-  const filePaths = [
-    storagePathFromUrl(book?.file_url),
-    storagePathFromUrl(book?.cover_url),
-  ].filter(Boolean);
-  if (filePaths.length) {
-    const { error: fileError } = await db.storage.from("book-files").remove(filePaths);
-    if (fileError) {
+  /* Old files live in Supabase Storage; new files live in Cloudflare R2. */
+  const fileRefs = [book?.file_url, book?.cover_url]
+    .map(storageRefFromUrl)
+    .filter(Boolean);
+  if (fileRefs.length) {
+    try {
+      await deleteStorageRefs(fileRefs, true);
+    } catch (error) {
       button.disabled = false;
       bookError.textContent =
-        `Could not delete the book file: ${fileError.message}. The book was not removed.`;
+        `Could not delete the book file: ${error.message}. The book was not removed.`;
       return;
     }
   }

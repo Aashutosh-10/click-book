@@ -2192,3 +2192,213 @@ body.theme-alpha .form-success h3::after { content: " 🌟"; }
   body.theme-genz::before,
   body.theme-alpha::before { border-radius: 18px; }
 }
+
+/* =========================================================
+   Book source badge, bookmarks, offline bar & privacy notice
+   ========================================================= */
+.book-source-badge {
+  display: inline-block;
+  margin: 0.35rem 0 0.15rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+  text-decoration: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+a.book-source-badge:hover { border-color: var(--green); color: var(--green); }
+
+.book-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+}
+.book-actions-row .book-ai { margin-top: 0; }
+
+.save-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.38rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.save-btn:hover { border-color: var(--gold); color: var(--ink); }
+.save-btn.is-saved {
+  border-color: var(--gold);
+  background: rgba(201, 162, 39, 0.16);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.shelf-tool-saved { flex: 0 0 auto; }
+.saved-toggle-btn {
+  white-space: nowrap;
+  padding: 0.58rem 0.9rem;
+  font-size: 0.74rem;
+}
+.saved-toggle-btn.active {
+  border-color: var(--gold);
+  background: rgba(201, 162, 39, 0.18);
+  color: var(--ink);
+}
+
+.link-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+}
+.link-save-btn {
+  padding: 0.12rem 0.48rem;
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+
+.offline-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+.offline-clear-btn {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.7rem;
+}
+
+.privacy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+  margin-top: 1.4rem;
+}
+.privacy-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  padding: 1.15rem 1.2rem;
+}
+.privacy-card h3 {
+  font-family: var(--serif);
+  font-size: 1.12rem;
+  font-weight: 500;
+  color: var(--green-deep);
+  margin: 0 0 0.45rem;
+}
+.privacy-card p {
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  margin: 0;
+}
+.privacy-card a { color: var(--green); text-decoration: underline; }
+
+body.theme-futuristic .privacy-card,
+body.theme-futuristic .offline-bar {
+  background: rgba(17, 22, 36, 0.72);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+body.theme-futuristic .privacy-card h3 { color: #f8fafc; }
+body.theme-futuristic .privacy-card p,
+body.theme-futuristic .offline-bar,
+body.theme-futuristic .book-source-badge,
+body.theme-futuristic .save-btn { color: #cbd5e1; }
+body.theme-futuristic .save-btn.is-saved,
+body.theme-futuristic .saved-toggle-btn.active {
+  color: #fff;
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #38bdf8;
+}
+
+/* =========================================================
+   Resource-type chips, report links & saved links toggle
+   ========================================================= */
+.type-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0 0 1rem;
+}
+.type-chip {
+  padding: 0.38rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.type-chip:hover { border-color: var(--gold); color: var(--ink); }
+.type-chip.active {
+  border-color: var(--gold);
+  background: rgba(201, 162, 39, 0.18);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.report-link {
+  display: inline-block;
+  margin-top: 0.35rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.72rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.report-link:hover { color: var(--green); }
+.book-actions-row .report-link { margin-top: 0; }
+
+.link-item {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.link-item > .link-card { flex: 1; }
+.link-item .report-link { margin: 0.35rem 0 0 0.25rem; }
+
+.link-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.9rem;
+  margin: 0 0 0.4rem;
+}
+.link-tools .link-note { margin: 0; }
+
+body.theme-futuristic .type-chip,
+body.theme-futuristic .report-link { color: #cbd5e1; }
+body.theme-futuristic .type-chip:hover { color: #f8fafc; border-color: #38bdf8; }
+body.theme-futuristic .type-chip.active {
+  color: #fff;
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #38bdf8;
+}
