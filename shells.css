@@ -682,3 +682,22 @@ body.theme-genz { padding-bottom: 5.5rem; }
   flex-wrap: wrap;
   row-gap: 0.55rem;
 }
+
+/* Mobile shelf card overflow fix: single clean column on narrow phones + min-width: 0 */
+.shelf-grid .book {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.shelf-grid .book .book-source-badge {
+  max-width: 100%;
+}
+@media (max-width: 560px) {
+  .shelf-grid {
+    grid-template-columns: 1fr !important;
+  }
+  html,
+  body {
+    overflow-x: hidden;
+  }
+}

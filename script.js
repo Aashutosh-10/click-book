@@ -579,7 +579,7 @@ function populateSubjectOptions() {
   subjects.sort((a, b) => a.localeCompare(b));
   const defaultOpt = document.createElement("option");
   defaultOpt.value = "";
-  defaultOpt.textContent = "All subjects";
+  defaultOpt.textContent = "Any subject";
   const opts = subjects.map((subj) => {
     const opt = document.createElement("option");
     opt.value = subj.toLowerCase();
