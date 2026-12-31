@@ -83,57 +83,57 @@ const COPY = {
   },
   heroLede: {
     classic:
-      "Click Book gives the required textbook to students at no cost. Share your name, standard, purpose and an email or phone contact — and our librarian desk helps get the book to you.",
-    genz: "no cap — the textbook your class needs, for ₹0. drop your name, standard, purpose and a contact. we hook you up. 📚🔥",
+      "All-in-one free student library: pick your class, read textbooks right inside the site, study with AI, and explore curated links — no accounts, no fees. Can't find something? Request it below.",
+    genz: "all-in-one free library, no cap. pick your class, read PDFs right here, save for exams, hit up the AI tutor. missing a book? request it below. 📚🔥",
     alpha:
-      "Free books for school! 🎒 Tell us your name, class, reason and a contact. We help bring the book to you. ✨",
+      "Your free book library! 🎒 Pick your class, read books right here, play brain games and ask AI. Can't find a book? Ask below! ✨",
   },
   ctaPrimary: {
-    classic: "Request your book",
-    genz: "get your book 🚀",
-    alpha: "Get my book 🎈",
+    classic: "Browse the shelf",
+    genz: "open the shelf 📚",
+    alpha: "See my books! 📚",
   },
   ctaGhost: {
-    classic: "Read how it works",
-    genz: "how it works →",
-    alpha: "How does it work? 🤔",
+    classic: "Missing a book? Request it",
+    genz: "missing a book? request it",
+    alpha: "Can't find one? Ask!",
   },
   howTitle: {
-    classic: "Three steps. One book.",
-    genz: "three steps. one book. no cap.",
-    alpha: "3 easy steps 🪄",
+    classic: "Three ways to study free.",
+    genz: "shelf first. request only if missing.",
+    alpha: "3 fun ways to learn 🪄",
   },
   howLede: {
-    classic: "No fees, no accounts, no long forms.",
-    genz: "no fees, no signup, no long forms. dead simple.",
-    alpha: "No fees. No sign-up. No long forms! 🌈",
+    classic: "No fees, no accounts — everything starts on the shelf.",
+    genz: "no fees, no signup — all your books + links live in one spot.",
+    alpha: "No fees. No sign-up. Just read and play! 🌈",
   },
   step1Title: {
-    classic: "Tell us who you are",
-    genz: "drop your name",
-    alpha: "Say your name 👋",
+    classic: "Pick your standard",
+    genz: "pick your class once",
+    alpha: "Pick your class 👋",
   },
   step2Title: {
-    classic: "Name the purpose",
-    genz: "say the reason",
-    alpha: "Pick the reason 💡",
+    classic: "Read, save & ask AI",
+    genz: "read, save + ask AI",
+    alpha: "Read & ask AI 💡",
   },
   step3Title: {
-    classic: "Receive the book",
-    genz: "get the book, ez",
-    alpha: "Get your book! 📕",
+    classic: "Request missing books",
+    genz: "missing one? drop a request",
+    alpha: "Ask for missing books! 📕",
   },
   requestTitle: {
-    classic: "Ask for your book",
-    genz: "ask for the book 🔥",
-    alpha: "Ask for your book! 🙋",
+    classic: "Can't find a book or resource? Request it.",
+    genz: "missing a book? drop a request 🔥",
+    alpha: "Can't find a book? Ask here! 🙋",
   },
   requestLede: {
     classic:
-      "Fill in the details below. Our librarian desk checks your standard against the shelf and replies to your email or phone with the book title and pickup details.",
-    genz: "drop your details. the librarian desk checks the shelf for your standard and replies to your email or phone with the book + pickup details. 💜",
+      "Most books and links are already on the shelf above. If a book or resource you need is missing, send this short form — no account needed.",
+    genz: "check the shelf above first — if something you need is genuinely missing, drop the details here and we'll look for it. 💜",
     alpha:
-      "Fill in these details! ✏️ Our librarian finds your book and replies to your email or phone with pickup details. 🎒",
+      "Look at the shelf above first! ✏️ If your book isn't there yet, ask our librarian here. 🎒",
   },
   shelfTitle: {
     classic: "Books on offer",
@@ -666,7 +666,12 @@ function applyShelfSearch() {
       shelfGrid.append(empty);
     }
     if (query) {
-      empty.textContent = "No books found — request it above!";
+      empty.textContent = "";
+      empty.append(document.createTextNode("No books found — "));
+      const reqLink = document.createElement("a");
+      reqLink.href = "#request";
+      reqLink.textContent = "request it below!";
+      empty.append(reqLink);
     } else if (savedOnly && !shelfType) {
       empty.textContent = "No saved books yet. Tap ☆ Save on any book to pin it for exams!";
     } else {

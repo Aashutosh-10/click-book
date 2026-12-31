@@ -58,10 +58,10 @@
           <span aria-hidden="true">☰</span>
         </button>
         <nav class="site-nav" id="mainNav" aria-label="Main">
-          <a href="#how">How it works</a>
-          <a href="#request">Request a book</a>
           <a href="#shelf">The shelf</a>
           <a href="#explore">Learn &amp; play</a>
+          <a href="#how">How it works</a>
+          <a href="#request">Request</a>
           <a href="#privacy">Privacy</a>
         </nav>
         <div class="theme-switch" role="group" aria-label="Page style">
@@ -112,13 +112,13 @@
           </div>
           <h1 data-copy="heroTitle">Every student deserves<br /><em>their own copy.</em></h1>
           <p class="lede" data-copy="heroLede">
-            Click Book gives the required textbook to students at no cost.
-            Share your name, standard, purpose and an email or phone contact —
-            and our librarian desk helps get the book to you.
+            All-in-one free student library: pick your class, read textbooks
+            right inside the site, study with AI, and explore curated links —
+            no accounts, no fees. Can't find something? Request it below.
           </p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="#request" data-copy="ctaPrimary">Request your book</a>
-            <a class="btn btn-ghost" href="#how" data-copy="ctaGhost">Read how it works</a>
+            <a class="btn btn-primary" href="#shelf" data-copy="ctaPrimary">Browse the shelf</a>
+            <a class="btn btn-ghost" href="#request" data-copy="ctaGhost">Missing a book? Request it</a>
           </div>
           <dl class="hero-stats">
             <div><dt id="stat-books-count">—</dt><dd>Books on the shelf</dd></div>
@@ -154,126 +154,13 @@
       </div>
     </div>
 
-    <!-- How it works -->
-    <section class="section" id="how">
-      <div class="wrap">
-        <div class="section-head">
-          <p class="eyebrow">The process</p>
-          <h2 data-copy="howTitle">Three steps. One book.</h2>
-          <p class="section-lede" data-copy="howLede">No fees, no accounts, no long forms.</p>
-        </div>
-        <ol class="steps">
-          <li>
-            <span class="step-num">I</span>
-            <h3 data-copy="step1Title">Tell us who you are</h3>
-            <p>Write your name and your standard or class year.</p>
-          </li>
-          <li>
-            <span class="step-num">II</span>
-            <h3 data-copy="step2Title">Name the purpose</h3>
-            <p>Study, exam preparation, project work or reference.</p>
-          </li>
-          <li>
-            <span class="step-num">III</span>
-            <h3 data-copy="step3Title">Receive the book</h3>
-            <p>We match your request to the shelf and hand it over, free.</p>
-          </li>
-        </ol>
-      </div>
-    </section>
-
-    <!-- Request form -->
-    <section class="section section-alt" id="request">
-      <div class="wrap request-grid">
-        <div class="request-copy">
-          <p class="eyebrow">Request form</p>
-          <span class="sticker sticker-genz sticker-tape">no cap, ₹0 💸</span>
-          <span class="sticker sticker-alpha sticker-tape">all free 🎁</span>
-          <h2 data-copy="requestTitle">Ask for your book</h2>
-          <p data-copy="requestLede">
-            Fill in the details below. Our librarian desk checks your standard
-            against the shelf and replies to your email or phone with the book
-            title and pickup details.
-          </p>
-          <ul class="ticks">
-            <li>Free for every enrolled student</li>
-            <li>One required book per standard, per term</li>
-            <li>Reply by email or phone within two working days</li>
-          </ul>
-        </div>
-
-        <form class="card form" id="bookForm" novalidate>
-          <div class="field">
-            <label for="name">Full name</label>
-            <input id="name" name="name" type="text" placeholder="e.g. Ananya Sharma" autocomplete="name" required />
-            <p class="error" data-error-for="name"></p>
-          </div>
-
-          <div class="field">
-            <label for="standard">Standard / Class</label>
-            <select id="standard" name="standard" required>
-              <option value="">Select your standard</option>
-              <option>Standard 6</option>
-              <option>Standard 7</option>
-              <option>Standard 8</option>
-              <option>Standard 9</option>
-              <option>Standard 10</option>
-              <option>Standard 11</option>
-              <option>Standard 12</option>
-              <option>College — Year 1</option>
-              <option>College — Year 2</option>
-              <option>College — Year 3</option>
-            </select>
-            <p class="error" data-error-for="standard"></p>
-          </div>
-
-          <div class="field">
-            <label for="purpose">Purpose</label>
-            <select id="purpose" name="purpose" required>
-              <option value="">Select a purpose</option>
-              <option>Regular study</option>
-              <option>Exam preparation</option>
-              <option>Project work</option>
-              <option>Reference only</option>
-            </select>
-            <p class="error" data-error-for="purpose"></p>
-          </div>
-
-          <div class="field">
-            <label for="contact">Email or phone</label>
-            <input id="contact" name="contact" type="text" placeholder="e.g. ananya@email.com or 98XXXXXXXX" autocomplete="email" required />
-            <p class="error" data-error-for="contact"></p>
-          </div>
-
-          <div class="field">
-            <label for="book">Book you need <span class="optional">(optional)</span></label>
-            <input id="book" name="book" type="text" placeholder="e.g. Mathematics, Part II" />
-          </div>
-
-          <div class="field captcha-field">
-            <div id="turnstileBox"></div>
-            <p class="turnstile-hint" id="turnstileHint" role="status">Loading security check…</p>
-            <p class="error" data-error-for="captcha"></p>
-          </div>
-
-          <button class="btn btn-primary btn-wide" type="submit">Submit request</button>
-          <p class="form-note">No payment details are ever asked for.</p>
-
-          <div class="form-success" id="formSuccess" role="status" hidden>
-            <h3>Request received</h3>
-            <p id="successText"></p>
-          </div>
-        </form>
-      </div>
-    </section>
-
-    <!-- Shelf -->
+    <!-- Shelf (PRIMARY EXPERIENCE) -->
     <section class="section" id="shelf">
       <div class="wrap">
         <div class="section-head">
           <p class="eyebrow">The shelf</p>
           <h2 data-copy="shelfTitle">Books on offer</h2>
-          <p class="section-lede" data-copy="shelfLede">A selection from the current collection.</p>
+          <p class="section-lede" data-copy="shelfLede">Read free textbooks and notes right inside Click Book.</p>
           <span class="sticker sticker-genz sticker-shelf">tap to read 👆</span>
           <span class="sticker sticker-alpha sticker-shelf">pick me! 🙋</span>
         </div>
@@ -432,6 +319,118 @@
       </div>
     </section>
 
+    <!-- How it works -->
+    <section class="section" id="how">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">The library</p>
+          <h2 data-copy="howTitle">Three ways to study free.</h2>
+          <p class="section-lede" data-copy="howLede">No fees, no accounts — everything starts on the shelf.</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <span class="step-num">I</span>
+            <h3 data-copy="step1Title">Pick your standard</h3>
+            <p>Choose Standard 6–12 or College Year 1–3 once at the top to filter books and links.</p>
+          </li>
+          <li>
+            <span class="step-num">II</span>
+            <h3 data-copy="step2Title">Read, save &amp; ask AI</h3>
+            <p>Open PDFs inside the page, save them offline for exams, or ask the subject AI helper.</p>
+          </li>
+          <li>
+            <span class="step-num">III</span>
+            <h3 data-copy="step3Title">Request missing books</h3>
+            <p>Only if a resource isn't on the shelf yet, send a quick request below.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Request form (secondary fallback for missing resources) -->
+    <section class="section section-alt" id="request">
+      <div class="wrap request-grid">
+        <div class="request-copy">
+          <p class="eyebrow">Missing a resource?</p>
+          <span class="sticker sticker-genz sticker-tape">no cap, ₹0 💸</span>
+          <span class="sticker sticker-alpha sticker-tape">all free 🎁</span>
+          <h2 data-copy="requestTitle">Can't find a book or resource? Request it.</h2>
+          <p data-copy="requestLede">
+            Most books and links are already on the shelf above. If a book or
+            resource you need is missing, send this short form — no account needed.
+          </p>
+          <ul class="ticks">
+            <li>Free for every enrolled student</li>
+            <li>Only share contact info when requesting a missing resource</li>
+            <li>Reply by email or phone within two working days</li>
+          </ul>
+        </div>
+
+        <form class="card form" id="bookForm" novalidate>
+          <div class="field">
+            <label for="name">Full name</label>
+            <input id="name" name="name" type="text" placeholder="e.g. Ananya Sharma" autocomplete="name" required />
+            <p class="error" data-error-for="name"></p>
+          </div>
+
+          <div class="field">
+            <label for="standard">Standard / Class</label>
+            <select id="standard" name="standard" required>
+              <option value="">Select your standard</option>
+              <option>Standard 6</option>
+              <option>Standard 7</option>
+              <option>Standard 8</option>
+              <option>Standard 9</option>
+              <option>Standard 10</option>
+              <option>Standard 11</option>
+              <option>Standard 12</option>
+              <option>College — Year 1</option>
+              <option>College — Year 2</option>
+              <option>College — Year 3</option>
+            </select>
+            <p class="error" data-error-for="standard"></p>
+          </div>
+
+          <div class="field">
+            <label for="purpose">Purpose</label>
+            <select id="purpose" name="purpose" required>
+              <option value="">Select a purpose</option>
+              <option>Regular study</option>
+              <option>Exam preparation</option>
+              <option>Project work</option>
+              <option>Reference only</option>
+            </select>
+            <p class="error" data-error-for="purpose"></p>
+          </div>
+
+          <div class="field">
+            <label for="contact">Email or phone</label>
+            <input id="contact" name="contact" type="text" placeholder="e.g. ananya@email.com or 98XXXXXXXX" autocomplete="email" required />
+            <p class="error" data-error-for="contact"></p>
+          </div>
+
+          <div class="field">
+            <label for="book">Book you need <span class="optional">(optional)</span></label>
+            <input id="book" name="book" type="text" placeholder="e.g. Mathematics, Part II" />
+          </div>
+
+          <div class="field captcha-field">
+            <div id="turnstileBox"></div>
+            <p class="turnstile-hint" id="turnstileHint" role="status">Loading security check…</p>
+            <p class="error" data-error-for="captcha"></p>
+          </div>
+
+          <button class="btn btn-primary btn-wide" type="submit">Submit request</button>
+          <p class="form-note">No payment details are ever asked for.</p>
+
+          <div class="form-success" id="formSuccess" role="status" hidden>
+            <h3>Request received</h3>
+            <p id="successText"></p>
+          </div>
+        </form>
+      </div>
+    </section>
+
     <!-- Privacy, retention & reporting -->
     <section class="section" id="privacy">
       <div class="wrap">
@@ -479,10 +478,10 @@
         <p data-copy="footerTag">A free book service for students.</p>
       </div>
       <div class="footer-links">
-        <a href="#how">How it works</a>
-        <a href="#request">Request a book</a>
         <a href="#shelf">The shelf</a>
         <a href="#explore">Learn &amp; play</a>
+        <a href="#how">How it works</a>
+        <a href="#request">Request</a>
         <a href="#privacy">Privacy &amp; report</a>
         <a href="admin.html">Librarian access</a>
       </div>

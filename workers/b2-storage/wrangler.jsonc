@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "click-book-b2",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-31",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "B2_ENDPOINT": "https://s3.us-west-004.backblazeb2.com",
+    "B2_REGION": "us-west-004",
+    "B2_BUCKET_NAME": "click-book-private",
+    "SUPABASE_URL": "https://qklexaaqenpwniysorpp.supabase.co",
+    "ALLOWED_ORIGINS": "https://click-book.onrender.com,http://127.0.0.1:5173",
+    "MAX_UPLOAD_BYTES": "52428800"
+  }
+}

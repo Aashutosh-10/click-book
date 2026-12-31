@@ -1,5 +1,5 @@
 /* Click Book service worker: offline page shell and bounded offline book cache. */
-const SHELL_CACHE = "click-book-shell-v3";
+const SHELL_CACHE = "click-book-shell-v4";
 const BOOKS_CACHE = "click-book-books-v2";
 const MAX_CACHED_BOOKS = 15;
 const ASSETS = ["/", "/index.html", "/styles.css", "/shells.css", "/script.js", "/app-dynamic.js", "/config.js", "/manifest.json"];
@@ -53,10 +53,11 @@ self.addEventListener("message", (e) => {
 });
 
 function isBookFileUrl(url) {
-  return (
-    url.includes("/storage/v1/object/public/book-files/") &&
-    !/\.webp(?:[?#]|$)/i.test(url)
-  );
+  const isSupabaseBook = url.includes("/storage/v1/object/public/book-files/");
+  const isWorkerBook =
+    /\/files\/[^/?#]+\.(?:pdf|epub)(?:[?#]|$)/i.test(url) ||
+    url.includes("/b2-files/");
+  return (isSupabaseBook || isWorkerBook) && !/\.webp(?:[?#]|$)/i.test(url);
 }
 
 self.addEventListener("fetch", (e) => {
