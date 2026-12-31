@@ -56,7 +56,6 @@ from (values
   ('StoryWeaver', 'https://storyweaver.org.in/', 'English', 'Free stories to read in English and Indian languages.', 'study', 'Standard 6'),
   ('National Geographic Kids', 'https://kids.nationalgeographic.com/', 'Social Science', 'Facts, videos and photos about animals, space and the world.', 'study', 'Standard 6'),
   ('TypingClub', 'https://www.typingclub.com/', 'Computer', 'Learn to type with short, free lessons.', 'study', 'Standard 6'),
-  ('NCERT Textbooks — Class 6', 'https://diksha.gov.in/ncert/', 'School books', 'Class 6 NCERT books, free to download.', 'study', 'Standard 6'),
   ('Math Playground', 'https://www.mathplayground.com/', 'Maths', 'Short maths games and puzzles for Class 6.', 'game', 'Standard 6'),
   ('NASA Space Place', 'https://spaceplace.nasa.gov/', 'Space', 'Space and Earth games, facts and easy projects.', 'game', 'Standard 6'),
   ('Quick, Draw!', 'https://quickdraw.withgoogle.com/', 'Drawing', 'Draw a thing and see if the computer can guess it.', 'game', 'Standard 6'),
@@ -68,7 +67,6 @@ from (values
   ('BBC Learning English', 'https://www.bbc.co.uk/learningenglish/', 'English', 'Free English lessons, videos and grammar.', 'study', 'Standard 7'),
   ('National Geographic Education', 'https://education.nationalgeographic.org/', 'Social Science', 'Lessons and maps for geography and history.', 'study', 'Standard 7'),
   ('CS Unplugged', 'https://www.csunplugged.org/en/', 'Computer', 'Learn computing ideas with puzzles, no computer needed.', 'study', 'Standard 7'),
-  ('NCERT Textbooks — Class 7', 'https://diksha.gov.in/ncert/', 'School books', 'Class 7 NCERT books, free to download.', 'study', 'Standard 7'),
   ('Funbrain', 'https://www.funbrain.com/', 'Brain', 'Short maths and reading games.', 'game', 'Standard 7'),
   ('World Geography Games', 'https://world-geography-games.com/', 'Geography', 'Map and flag games to learn the world.', 'game', 'Standard 7'),
   ('Blockly Games', 'https://blockly.games/', 'Puzzles', 'Puzzle games that teach easy coding ideas.', 'game', 'Standard 7'),
@@ -80,7 +78,6 @@ from (values
   ('Project Gutenberg', 'https://www.gutenberg.org/', 'English', 'Free classic books to read online.', 'study', 'Standard 8'),
   ('Google Arts & Culture', 'https://artsandculture.google.com/', 'History', 'See art, monuments and history from around the world.', 'study', 'Standard 8'),
   ('Code.org', 'https://code.org/learn', 'Computer', 'Short coding tasks made for school students.', 'study', 'Standard 8'),
-  ('NCERT Textbooks — Class 8', 'https://diksha.gov.in/ncert/', 'School books', 'Class 8 NCERT books, free to download.', 'study', 'Standard 8'),
   ('Transum', 'https://www.transum.org/', 'Maths', 'Maths puzzles, games and quick starters.', 'game', 'Standard 8'),
   ('Tinkercad', 'https://www.tinkercad.com/', '3D design', 'Design 3D models and simple circuits in the browser.', 'game', 'Standard 8'),
   ('Nitro Type', 'https://www.nitrotype.com/', 'Typing', 'A free typing race game.', 'game', 'Standard 8'),
@@ -88,7 +85,6 @@ from (values
 
   -- Standard 9
   ('Khan Academy — Algebra 1', 'https://www.khanacademy.org/math/algebra', 'Maths', 'Equations, graphs and functions, step by step.', 'study', 'Standard 9'),
-  ('NCERT Textbooks — Class 9', 'https://diksha.gov.in/ncert/', 'School books', 'Class 9 NCERT books, free to download.', 'study', 'Standard 9'),
   ('PhET Simulations', 'https://phet.colorado.edu/en/simulations/browse', 'Science', 'Free interactive simulations for physics, chemistry and biology.', 'study', 'Standard 9'),
   ('BBC Learning English', 'https://www.bbc.co.uk/learningenglish/', 'English', 'Free English lessons, videos and grammar.', 'study', 'Standard 9'),
   ('CBSE Academic', 'https://cbseacademic.nic.in/', 'Exam prep', 'Syllabus, sample papers and study material from CBSE.', 'study', 'Standard 9'),
@@ -100,7 +96,6 @@ from (values
 
   -- Standard 10
   ('Khan Academy — Geometry', 'https://www.khanacademy.org/math/geometry', 'Maths', 'Shapes, angles and coordinate geometry.', 'study', 'Standard 10'),
-  ('NCERT Textbooks — Class 10', 'https://diksha.gov.in/ncert/', 'School books', 'Class 10 NCERT books, free to download.', 'study', 'Standard 10'),
   ('CBSE Academic', 'https://cbseacademic.nic.in/', 'Exam prep', 'Sample papers and marking schemes for board exams.', 'study', 'Standard 10'),
   ('Khan Academy — High School Biology', 'https://www.khanacademy.org/science/high-school-biology', 'Science', 'Cells, genetics, ecology and the human body.', 'study', 'Standard 10'),
   ('National Geographic Education', 'https://education.nationalgeographic.org/', 'Geography', 'Maps and lessons for geography and the environment.', 'study', 'Standard 10'),
@@ -114,7 +109,6 @@ from (values
   ('Khan Academy — Physics', 'https://www.khanacademy.org/science/physics', 'Physics', 'Motion, energy, waves and electricity.', 'study', 'Standard 11'),
   ('Khan Academy — Chemistry', 'https://www.khanacademy.org/science/chemistry', 'Chemistry', 'Atoms, reactions, acids and bases.', 'study', 'Standard 11'),
   ('Khan Academy — Calculus 1', 'https://www.khanacademy.org/math/calculus-1', 'Maths', 'Limits and derivatives for Class 11 and beyond.', 'study', 'Standard 11'),
-  ('NCERT Textbooks — Class 11', 'https://diksha.gov.in/ncert/', 'School books', 'Class 11 NCERT books, free to download.', 'study', 'Standard 11'),
   ('SWAYAM', 'https://swayam.gov.in/', 'Courses', 'Free courses from school to college level, by Indian teachers.', 'study', 'Standard 11'),
   ('freeCodeCamp', 'https://www.freecodecamp.org/learn/', 'Coding', 'Free courses in coding, maths and computer science.', 'study', 'Standard 11'),
   ('CheckiO', 'https://checkio.org/', 'Python', 'Learn Python by solving puzzles.', 'game', 'Standard 11'),
@@ -123,7 +117,6 @@ from (values
   ('Chess.com', 'https://www.chess.com/', 'Strategy', 'Play chess free and train your brain.', 'game', 'Standard 11'),
 
   -- Standard 12
-  ('NCERT Textbooks — Class 12', 'https://diksha.gov.in/ncert/', 'School books', 'Class 12 NCERT books, free to download.', 'study', 'Standard 12'),
   ('CBSE Academic', 'https://cbseacademic.nic.in/', 'Exam prep', 'Sample papers and marking schemes for board exams.', 'study', 'Standard 12'),
   ('Khan Academy — Biology', 'https://www.khanacademy.org/science/biology', 'Biology', 'Cells, genetics, ecology and the human body.', 'study', 'Standard 12'),
   ('Khan Academy — Calculus 2', 'https://www.khanacademy.org/math/calculus-2', 'Maths', 'Integrals and series for Class 12 and beyond.', 'study', 'Standard 12'),

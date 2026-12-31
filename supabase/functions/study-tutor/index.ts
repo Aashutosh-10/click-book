@@ -157,17 +157,10 @@ function officialPapersForStandard(standard: string): PaperLink[] {
     ];
   }
 
-  const links: PaperLink[] = [
-    {
-      title: "NCERT Textbooks & Resources (DIKSHA)",
-      url: "https://diksha.gov.in/ncert/",
-      source: "NCERT (DIKSHA)",
-      license: "Official free link",
-    },
-  ];
+  const links: PaperLink[] = [];
 
   if (cls === 10) {
-    links.unshift(
+    links.push(
       {
         title: "CBSE Class 10 Sample Papers (2026-27)",
         url: "https://cbseacademic.nic.in/SQP_CLASSX_2026-27.html",
@@ -188,7 +181,7 @@ function officialPapersForStandard(standard: string): PaperLink[] {
       }
     );
   } else if (cls === 12) {
-    links.unshift(
+    links.push(
       {
         title: "CBSE Class 12 Sample Papers (2026-27)",
         url: "https://cbseacademic.nic.in/SQP_CLASSXII_2026-27.html",
@@ -209,7 +202,7 @@ function officialPapersForStandard(standard: string): PaperLink[] {
       }
     );
   } else if (cls === 9 || cls === 11) {
-    links.unshift(
+    links.push(
       {
         title: "CBSE Curriculum & Syllabus (2026-27)",
         url: "https://cbseacademic.nic.in/curriculum_2027.html",
@@ -224,12 +217,20 @@ function officialPapersForStandard(standard: string): PaperLink[] {
       }
     );
   } else {
-    links.push({
-      title: "DIKSHA — Explore State & CBSE Resources",
-      url: "https://diksha.gov.in/explore",
-      source: "DIKSHA (MoE)",
-      license: "Official free link",
-    });
+    links.push(
+      {
+        title: "CBSE Academic Portal",
+        url: "https://cbseacademic.nic.in/",
+        source: "CBSE Academic",
+        license: "Official free link",
+      },
+      {
+        title: "NDLI — Free Digital Library & Past Papers",
+        url: "https://ndl.iitkgp.ac.in/",
+        source: "NDLI (IIT Kharagpur)",
+        license: "Official free link",
+      }
+    );
   }
 
   return links;
