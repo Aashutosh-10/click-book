@@ -6,31 +6,31 @@ insert into public.books (title, standard, note, cover_color, file_url, source_n
 select v.title, v.standard, v.note, v.cover_color, null, v.source_name, v.source_url, v.license_note, v.tags
 from (values
   -- Standard 6
-  ('NCERT Class 6 Textbooks (Official Portal)', 'Standard 6', 'All Subjects', 'cover-2', 'NCERT', 'https://ncert.nic.in/textbook.php', 'Official free link', 'textbook, official link, ncert, class 6'),
+  ('NCERT Class 6 Textbooks (Official ePathshala)', 'Standard 6', 'All Subjects', 'cover-2', 'NCERT ePathshala', 'https://epathshala.ncert.gov.in/', 'Official free link', 'textbook, official link, ncert, epathshala, class 6'),
   ('StoryWeaver Open Reading Shelf', 'Standard 6', 'English', 'cover-3', 'StoryWeaver', 'https://storyweaver.org.in/', 'CC-BY / Open License', 'notes, official link, reading, english'),
 
   -- Standard 7
-  ('NCERT Class 7 Textbooks (Official Portal)', 'Standard 7', 'All Subjects', 'cover-3', 'NCERT', 'https://ncert.nic.in/textbook.php', 'Official free link', 'textbook, official link, ncert, class 7'),
+  ('NCERT Class 7 Textbooks (Official ePathshala)', 'Standard 7', 'All Subjects', 'cover-3', 'NCERT ePathshala', 'https://epathshala.ncert.gov.in/', 'Official free link', 'textbook, official link, ncert, epathshala, class 7'),
   ('CK-12 Middle School Science', 'Standard 7', 'Science', 'cover-1', 'CK-12', 'https://www.ck12.org/student/', 'Official free link', 'textbook, official link, science'),
 
   -- Standard 8
-  ('NCERT Class 8 Textbooks (Official Portal)', 'Standard 8', 'All Subjects', 'cover-4', 'NCERT', 'https://ncert.nic.in/textbook.php', 'Official free link', 'textbook, official link, ncert, class 8'),
+  ('NCERT Class 8 Textbooks (Official ePathshala)', 'Standard 8', 'All Subjects', 'cover-4', 'NCERT ePathshala', 'https://epathshala.ncert.gov.in/', 'Official free link', 'textbook, official link, ncert, epathshala, class 8'),
   ('Project Gutenberg Classic Literature', 'Standard 8', 'English', 'cover-2', 'Project Gutenberg', 'https://www.gutenberg.org/', 'Public domain', 'textbook, official link, english, classics'),
 
   -- Standard 9
-  ('NCERT Class 9 Textbooks (Official Portal)', 'Standard 9', 'All Subjects', 'cover-3', 'NCERT', 'https://ncert.nic.in/textbook.php', 'Official free link', 'textbook, official link, ncert, class 9'),
+  ('NCERT Class 9 Textbooks (Official ePathshala)', 'Standard 9', 'All Subjects', 'cover-3', 'NCERT ePathshala', 'https://epathshala.ncert.gov.in/', 'Official free link', 'textbook, official link, ncert, epathshala, class 9'),
   ('CBSE Class 9 Sample Papers & Syllabus', 'Standard 9', 'Exam Prep', 'cover-4', 'CBSE Academic', 'https://cbseacademic.nic.in/', 'Official free link', 'question bank, official link, cbse, syllabus'),
 
   -- Standard 10
-  ('NCERT Class 10 Textbooks (Official Portal)', 'Standard 10', 'All Subjects', 'cover-1', 'NCERT', 'https://ncert.nic.in/textbook.php', 'Official free link', 'textbook, official link, ncert, class 10'),
+  ('NCERT Class 10 Textbooks (Official ePathshala)', 'Standard 10', 'All Subjects', 'cover-1', 'NCERT ePathshala', 'https://epathshala.ncert.gov.in/', 'Official free link', 'textbook, official link, ncert, epathshala, class 10'),
   ('CBSE Class 10 Sample Papers & Marking Schemes', 'Standard 10', 'Board Exam Prep', 'cover-2', 'CBSE Academic', 'https://cbseacademic.nic.in/', 'Official free link', 'question bank, official link, board exam, pyq'),
 
   -- Standard 11
-  ('NCERT Class 11 Textbooks (Official Portal)', 'Standard 11', 'All Subjects', 'cover-2', 'NCERT', 'https://ncert.nic.in/textbook.php', 'Official free link', 'textbook, official link, ncert, class 11'),
+  ('NCERT Class 11 Textbooks (Official ePathshala)', 'Standard 11', 'All Subjects', 'cover-2', 'NCERT ePathshala', 'https://epathshala.ncert.gov.in/', 'Official free link', 'textbook, official link, ncert, epathshala, class 11'),
   ('OpenStax College Physics', 'Standard 11', 'Physics', 'cover-3', 'OpenStax', 'https://openstax.org/subjects/science', 'CC-BY 4.0', 'textbook, official link, physics, science'),
 
   -- Standard 12
-  ('NCERT Class 12 Textbooks (Official Portal)', 'Standard 12', 'All Subjects', 'cover-4', 'NCERT', 'https://ncert.nic.in/textbook.php', 'Official free link', 'textbook, official link, ncert, class 12'),
+  ('NCERT Class 12 Textbooks (Official ePathshala)', 'Standard 12', 'All Subjects', 'cover-4', 'NCERT ePathshala', 'https://epathshala.ncert.gov.in/', 'Official free link', 'textbook, official link, ncert, epathshala, class 12'),
   ('CBSE Class 12 Sample Papers & Marking Schemes', 'Standard 12', 'Board Exam Prep', 'cover-1', 'CBSE Academic', 'https://cbseacademic.nic.in/', 'Official free link', 'question bank, official link, board exam, pyq'),
 
   -- College — Year 1
