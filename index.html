@@ -185,6 +185,20 @@
               <option>College — Year 3</option>
             </select>
           </div>
+          <div class="shelf-tool">
+            <label for="shelfSubject">Subject</label>
+            <select id="shelfSubject">
+              <option value="">All subjects</option>
+            </select>
+          </div>
+          <div class="shelf-tool">
+            <label for="shelfSort">Sort</label>
+            <select id="shelfSort">
+              <option value="newest">Newest first</option>
+              <option value="title">Title A–Z</option>
+              <option value="standard">By standard</option>
+            </select>
+          </div>
           <div class="shelf-tool shelf-tool-saved">
             <label>&nbsp;</label>
             <button type="button" id="savedOnlyToggle" class="btn btn-ghost saved-toggle-btn" aria-pressed="false">Saved for exams (0)</button>
@@ -489,17 +503,29 @@
     </div>
   </footer>
 
-  <!-- Book reader modal -->
+  <!-- Book reader modal (PDF inline + mobile fallback + EPUB card view) -->
   <div id="reader-modal" class="reader-modal hidden" role="dialog" aria-modal="true" aria-labelledby="reader-title" inert>
     <div class="reader-topbar">
       <strong id="reader-title">Book Reader</strong>
       <div class="reader-actions">
-        <a id="reader-download" href="#" target="_blank" rel="noopener">Download PDF ↗</a>
+        <a id="reader-download" href="#" target="_blank" rel="noopener noreferrer">Download PDF ↗</a>
         <button id="close-reader" type="button" aria-label="Close Reader">✕</button>
       </div>
     </div>
+    <div class="reader-fallback-bar" id="readerFallbackBar">
+      <span>Trouble viewing on mobile?</span>
+      <a id="reader-direct" href="#" target="_blank" rel="noopener noreferrer">Open PDF directly ↗</a>
+    </div>
     <div class="reader-body">
       <iframe id="reader-iframe" title="PDF Reader"></iframe>
+      <div id="reader-epub-view" class="reader-epub-view" hidden>
+        <div class="reader-epub-card">
+          <span class="reader-epub-badge">EPUB eBook</span>
+          <h3 id="reader-epub-title">Book Title</h3>
+          <p id="reader-epub-meta">Open or download this EPUB file in your device's preferred e-reader app (Google Play Books, Apple Books, ReadEra, or Lithium).</p>
+          <a id="reader-epub-download" class="btn btn-primary" href="#" target="_blank" rel="noopener noreferrer">Download / Open EPUB ↗</a>
+        </div>
+      </div>
     </div>
   </div>
 

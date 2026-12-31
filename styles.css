@@ -2516,6 +2516,56 @@ body.theme-futuristic .link-card-anchor:hover::after { color: #ffffff; }
   font-style: italic;
 }
 
+/* Mobile PDF fallback strip + EPUB view inside #reader-modal */
+.reader-fallback-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem 0.9rem;
+  padding: 0.42rem 1rem;
+  font-size: 0.78rem;
+  background: rgba(15, 23, 42, 0.94);
+  color: #cbd5e1;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+}
+.reader-fallback-bar[hidden] { display: none; }
+.reader-fallback-bar a { color: #38bdf8; text-decoration: underline; font-weight: 500; }
+
+.reader-epub-view {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 1.5rem;
+  background: #0f172a;
+}
+.reader-epub-view[hidden] { display: none; }
+.reader-epub-card {
+  max-width: 460px;
+  padding: 2rem;
+  border-radius: 18px;
+  background: rgba(30, 41, 59, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #f8fafc;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+}
+.reader-epub-badge {
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+}
+.reader-epub-card p { color: #cbd5e1; font-size: 0.9rem; line-height: 1.55; margin: 0; }
+
 /* =========================================================
    4 DISTINCT UI ARCHITECTURES (not just color swaps!)
    ========================================================= */

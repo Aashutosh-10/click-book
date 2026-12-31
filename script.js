@@ -5,6 +5,8 @@ const shelfGrid = document.getElementById("shelfGrid");
 const shelfNote = document.getElementById("shelfNote");
 const shelfSearch = document.getElementById("shelfSearch");
 const shelfFilter = document.getElementById("shelfFilter");
+const shelfSubject = document.getElementById("shelfSubject");
+const shelfSort = document.getElementById("shelfSort");
 const submitButton = form.querySelector("button[type=submit]");
 const turnstileBox = document.getElementById("turnstileBox");
 const turnstileHint = document.getElementById("turnstileHint");
@@ -533,7 +535,7 @@ function renderBooks(books, noteText) {
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       link.textContent = "Open book";
-      if (/\.pdf(?:[?#]|$)/i.test(fileHref)) {
+      if (/\.pdf(?:[?#]|$)/i.test(fileHref) || /\.epub(?:[?#]|$)/i.test(fileHref)) {
         link.addEventListener("click", (event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
@@ -559,6 +561,50 @@ function renderBooks(books, noteText) {
   document.dispatchEvent(new CustomEvent("clickbook:books", { detail: { books: allBooks } }));
 }
 
+/* Dynamic Subject dropdown populated from loaded books. */
+function populateSubjectOptions() {
+  if (!shelfSubject) return;
+  const current = shelfSubject.value;
+  const seen = new Set();
+  const subjects = [];
+  allBooks.forEach((book) => {
+    const raw = String(book.note || "").trim();
+    if (!raw) return;
+    const key = raw.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      subjects.push(raw);
+    }
+  });
+  subjects.sort((a, b) => a.localeCompare(b));
+  const defaultOpt = document.createElement("option");
+  defaultOpt.value = "";
+  defaultOpt.textContent = "All subjects";
+  const opts = subjects.map((subj) => {
+    const opt = document.createElement("option");
+    opt.value = subj.toLowerCase();
+    opt.textContent = subj;
+    return opt;
+  });
+  shelfSubject.replaceChildren(defaultOpt, ...opts);
+  if (seen.has(current)) shelfSubject.value = current;
+}
+
+function sortBooksList(books) {
+  const mode = shelfSort ? shelfSort.value : "newest";
+  const copy = [...books];
+  if (mode === "title") {
+    copy.sort((a, b) => String(a.title || "").localeCompare(String(b.title || "")));
+  } else if (mode === "standard") {
+    const rank = (s) => {
+      const idx = STANDARDS.indexOf(s);
+      return idx === -1 ? 999 : idx;
+    };
+    copy.sort((a, b) => rank(a.standard) - rank(b.standard) || String(a.title || "").localeCompare(String(b.title || "")));
+  }
+  return copy;
+}
+
 function renderShelfBase(standard) {
   if (db && !booksLoaded) {
     shelfGrid.innerHTML = "";
@@ -571,12 +617,29 @@ function renderShelfBase(standard) {
     return;
   }
 
+  const subjectVal = shelfSubject ? shelfSubject.value.trim().toLowerCase() : "";
+
   if (!standard) {
     if (allBooks.length) {
-      renderBooks(
-        allBooks,
-        "These books come from the librarian desk. Pick your standard to see only your class."
+      const list = sortBooksList(
+        allBooks.filter((book) => !subjectVal || String(book.note || "").trim().toLowerCase() === subjectVal)
       );
+      if (list.length) {
+        renderBooks(
+          list,
+          subjectVal
+            ? `Showing ${list.length} book${list.length === 1 ? "" : "s"} for that subject.`
+            : "These books come from the librarian desk. Pick your standard to see only your class."
+        );
+      } else {
+        shelfGrid.innerHTML = "";
+        const empty = document.createElement("p");
+        empty.className = "shelf-empty";
+        empty.textContent = "No books match that subject yet.";
+        shelfGrid.append(empty);
+        shelfBaseNote = "No books match that subject yet.";
+        shelfNote.textContent = shelfBaseNote;
+      }
     } else {
       shelfGrid.innerHTML = allSampleShelves.join("");
       shelfBaseNote = "Showing the sample shelf. Pick your standard to see books for your class.";
@@ -586,9 +649,31 @@ function renderShelfBase(standard) {
   }
 
   const target = normalizeStandard(standard);
-  const mine = allBooks.filter((book) => normalizeStandard(book.standard) === target);
+  const mine = sortBooksList(
+    allBooks.filter(
+      (book) =>
+        normalizeStandard(book.standard) === target &&
+        (!subjectVal || String(book.note || "").trim().toLowerCase() === subjectVal)
+    )
+  );
   if (mine.length) {
-    renderBooks(mine, `Showing books for ${standard}.`);
+    renderBooks(
+      mine,
+      subjectVal
+        ? `Showing ${mine.length} book${mine.length === 1 ? "" : "s"} for ${standard}.`
+        : `Showing books for ${standard}.`
+    );
+    return;
+  }
+
+  if (subjectVal) {
+    const empty = document.createElement("p");
+    empty.className = "shelf-empty";
+    empty.textContent = `No books match that subject for ${standard} yet.`;
+    shelfGrid.innerHTML = "";
+    shelfGrid.append(empty);
+    shelfBaseNote = `No books match that subject for ${standard}.`;
+    shelfNote.textContent = shelfBaseNote;
     return;
   }
 
@@ -751,6 +836,7 @@ async function loadBooks() {
   }
 
   allBooks = data || [];
+  populateSubjectOptions();
   renderShelf(shelfFilter ? shelfFilter.value : chosenStandard);
   document.dispatchEvent(new CustomEvent("clickbook:books", { detail: { books: allBooks } }));
 }
@@ -1172,6 +1258,18 @@ if (shelfFilter) {
   });
 }
 
+if (shelfSubject) {
+  shelfSubject.addEventListener("change", () => {
+    renderShelf(shelfFilter ? shelfFilter.value : chosenStandard);
+  });
+}
+
+if (shelfSort) {
+  shelfSort.addEventListener("change", () => {
+    renderShelf(shelfFilter ? shelfFilter.value : chosenStandard);
+  });
+}
+
 if (yourStandard) {
   yourStandard.addEventListener("change", () => applyStandard(yourStandard.value));
 }
@@ -1189,7 +1287,13 @@ applyStandard(chosenStandard);
 const readerModal = document.getElementById("reader-modal");
 const readerTitle = document.getElementById("reader-title");
 const readerDownload = document.getElementById("reader-download");
+const readerDirect = document.getElementById("reader-direct");
+const readerFallbackBar = document.getElementById("readerFallbackBar");
 const readerIframe = document.getElementById("reader-iframe");
+const readerEpubView = document.getElementById("reader-epub-view");
+const readerEpubTitle = document.getElementById("reader-epub-title");
+const readerEpubMeta = document.getElementById("reader-epub-meta");
+const readerEpubDownload = document.getElementById("reader-epub-download");
 const readerClose = document.getElementById("close-reader");
 let readerLastFocus = null;
 if (readerModal) readerModal.setAttribute("inert", "");
@@ -1201,10 +1305,35 @@ function openBookReader(book, opener) {
     if (shelfNote) shelfNote.textContent = "This book link is not from an approved source.";
     return;
   }
+  const isEpub = /\.epub(?:[?#]|$)/i.test(url);
   readerLastFocus = opener || document.activeElement;
   readerTitle.textContent = `${book.title} (${book.standard})`;
-  readerIframe.src = url;
   readerDownload.href = url;
+  readerDownload.textContent = isEpub ? "Download EPUB ↗" : "Download PDF ↗";
+  if (readerDirect) readerDirect.href = url;
+
+  if (isEpub) {
+    if (readerIframe) {
+      readerIframe.src = "";
+      readerIframe.hidden = true;
+    }
+    if (readerFallbackBar) readerFallbackBar.hidden = true;
+    if (readerEpubView) readerEpubView.hidden = false;
+    if (readerEpubTitle) readerEpubTitle.textContent = book.title;
+    if (readerEpubMeta) {
+      readerEpubMeta.textContent =
+        `${book.standard}${book.note ? " · " + book.note : ""} — Download or open this EPUB in your preferred e-reader app (Google Play Books, Apple Books, ReadEra, or Lithium).`;
+    }
+    if (readerEpubDownload) readerEpubDownload.href = url;
+  } else {
+    if (readerEpubView) readerEpubView.hidden = true;
+    if (readerFallbackBar) readerFallbackBar.hidden = false;
+    if (readerIframe) {
+      readerIframe.hidden = false;
+      readerIframe.src = url;
+    }
+  }
+
   readerModal.classList.remove("hidden");
   readerModal.removeAttribute("inert");
   document.body.classList.add("reader-open");

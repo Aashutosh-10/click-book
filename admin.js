@@ -1673,59 +1673,173 @@ bookForm.addEventListener("submit", async (event) => {
   notifyStatsChanged();
 });
 
-/* ---------- Inline edit (no new file upload) ---------- */
-async function editBookInline(bookId) {
+/* ---------- In-page Edit Modal (replaces chained window.prompt() calls) ---------- */
+const adminEditModal = document.getElementById("adminEditModal");
+const adminEditBackdrop = document.getElementById("adminEditBackdrop");
+const adminEditTitle = document.getElementById("adminEditTitle");
+const adminEditFields = document.getElementById("adminEditFields");
+const adminEditForm = document.getElementById("adminEditForm");
+const adminEditError = document.getElementById("adminEditError");
+const adminEditClose = document.getElementById("adminEditClose");
+const adminEditCancel = document.getElementById("adminEditCancel");
+const adminEditSave = document.getElementById("adminEditSave");
+let adminEditSubmitHandler = null;
+let adminEditLastFocus = null;
+
+const ADMIN_STANDARDS = [
+  "Standard 6",
+  "Standard 7",
+  "Standard 8",
+  "Standard 9",
+  "Standard 10",
+  "Standard 11",
+  "Standard 12",
+  "College — Year 1",
+  "College — Year 2",
+  "College — Year 3",
+];
+
+function makeModalField({ id, label, type = "text", value = "", placeholder = "", required = false, options = null }) {
+  const wrap = el("div", "field");
+  const lab = el("label", "", label);
+  lab.htmlFor = id;
+  let input;
+  if (type === "select" && Array.isArray(options)) {
+    input = document.createElement("select");
+    options.forEach((optItem) => {
+      const opt = document.createElement("option");
+      opt.value = typeof optItem === "string" ? optItem : optItem.value;
+      opt.textContent = typeof optItem === "string" ? optItem : optItem.label;
+      if (opt.value === String(value || "")) opt.selected = true;
+      input.append(opt);
+    });
+  } else {
+    input = document.createElement("input");
+    input.type = type;
+    input.value = String(value ?? "");
+    if (placeholder) input.placeholder = placeholder;
+  }
+  input.id = id;
+  input.name = id;
+  if (required) input.required = true;
+  wrap.append(lab, input);
+  return wrap;
+}
+
+function openAdminEditModal(heading, fieldNodes, onSubmit) {
+  if (!adminEditModal || !adminEditFields) return;
+  adminEditLastFocus = document.activeElement;
+  if (adminEditTitle) adminEditTitle.textContent = heading;
+  if (adminEditError) adminEditError.textContent = "";
+  adminEditFields.replaceChildren(...fieldNodes);
+  adminEditSubmitHandler = onSubmit;
+  adminEditModal.classList.remove("hidden");
+  adminEditModal.removeAttribute("inert");
+  if (adminEditBackdrop) adminEditBackdrop.classList.remove("hidden");
+  const firstInput = adminEditFields.querySelector("input, select");
+  if (firstInput) setTimeout(() => firstInput.focus(), 30);
+}
+
+function closeAdminEditModal() {
+  if (!adminEditModal || adminEditModal.classList.contains("hidden")) return;
+  adminEditModal.classList.add("hidden");
+  adminEditModal.setAttribute("inert", "");
+  if (adminEditBackdrop) adminEditBackdrop.classList.add("hidden");
+  adminEditSubmitHandler = null;
+  if (adminEditError) adminEditError.textContent = "";
+  if (adminEditLastFocus && document.contains(adminEditLastFocus)) adminEditLastFocus.focus();
+}
+
+if (adminEditClose) adminEditClose.addEventListener("click", closeAdminEditModal);
+if (adminEditCancel) adminEditCancel.addEventListener("click", closeAdminEditModal);
+if (adminEditBackdrop) adminEditBackdrop.addEventListener("click", closeAdminEditModal);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && adminEditModal && !adminEditModal.classList.contains("hidden")) {
+    closeAdminEditModal();
+  }
+});
+
+if (adminEditForm) {
+  adminEditForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!adminEditSubmitHandler) return;
+    if (adminEditError) adminEditError.textContent = "";
+    if (adminEditSave) {
+      adminEditSave.disabled = true;
+      adminEditSave.textContent = "Saving…";
+    }
+    try {
+      const ok = await adminEditSubmitHandler();
+      if (ok) closeAdminEditModal();
+    } finally {
+      if (adminEditSave) {
+        adminEditSave.disabled = false;
+        adminEditSave.textContent = "Save changes";
+      }
+    }
+  });
+}
+
+function editBookInline(bookId) {
   const book = adminBooks.find((item) => item.id === bookId);
   if (!book) return;
 
-  const newTitle = window.prompt("Edit book title:", book.title);
-  if (newTitle === null) return;
-  const newNote = window.prompt("Edit short description:", book.note || "");
-  if (newNote === null) return;
-  const newTags = window.prompt("Edit topic tags (comma-separated):", book.tags || "");
-  if (newTags === null) return;
-  const newSourceName = window.prompt("Edit source / publisher (optional):", book.source_name || "");
-  if (newSourceName === null) return;
-  const newSourceUrl = window.prompt("Edit official source URL (optional, https://...):", book.source_url || "");
-  if (newSourceUrl === null) return;
-  const newLicense = window.prompt("Edit permission / license note (optional):", book.license_note || "");
-  if (newLicense === null) return;
+  openAdminEditModal(
+    "Edit book",
+    [
+      makeModalField({ id: "editBookTitle", label: "Book title", value: book.title, required: true }),
+      makeModalField({ id: "editBookStandard", label: "Standard", type: "select", value: book.standard, options: ADMIN_STANDARDS, required: true }),
+      makeModalField({ id: "editBookNote", label: "Subject / short description", value: book.note || "" }),
+      makeModalField({ id: "editBookTags", label: "Topic tags (comma-separated)", value: book.tags || "" }),
+      makeModalField({ id: "editBookSourceName", label: "Source / publisher (optional)", value: book.source_name || "" }),
+      makeModalField({ id: "editBookSourceUrl", label: "Official source URL (optional, https://...)", type: "url", value: book.source_url || "" }),
+      makeModalField({ id: "editBookLicense", label: "Permission / license note (optional)", value: book.license_note || "" }),
+    ],
+    async () => {
+      const title = document.getElementById("editBookTitle").value.trim();
+      const standard = document.getElementById("editBookStandard").value;
+      const note = document.getElementById("editBookNote").value.trim();
+      const tags = document.getElementById("editBookTags").value.trim();
+      const sourceName = document.getElementById("editBookSourceName").value.trim();
+      const rawSourceUrl = document.getElementById("editBookSourceUrl").value.trim();
+      const license = document.getElementById("editBookLicense").value.trim();
 
-  const title = newTitle.trim();
-  if (!title) {
-    bookError.textContent = "The book title cannot be empty.";
-    return;
-  }
+      if (!title || !standard) {
+        if (adminEditError) adminEditError.textContent = "Title and standard are required.";
+        return false;
+      }
+      const validatedSourceUrl = rawSourceUrl ? safeUrl(rawSourceUrl) : null;
+      if (rawSourceUrl && !validatedSourceUrl) {
+        if (adminEditError) adminEditError.textContent = "Official source URL must be a full https:// web address.";
+        return false;
+      }
 
-  const trimmedSourceUrl = newSourceUrl.trim();
-  const validatedSourceUrl = trimmedSourceUrl ? safeUrl(trimmedSourceUrl) : null;
-  if (trimmedSourceUrl && !validatedSourceUrl) {
-    bookError.textContent = "Official source URL must be a full https:// web address.";
-    return;
-  }
-
-  const updates = {
-    title,
-    note: newNote.trim() || null,
-    tags: newTags.trim() || null,
-    source_name: newSourceName.trim() || null,
-    source_url: validatedSourceUrl,
-    license_note: newLicense.trim() || null,
-  };
-  let { error } = await db.from("books").update(updates).eq("id", bookId);
-  if (error && /source_name|source_url|license_note/i.test(error.message || "")) {
-    delete updates.source_name;
-    delete updates.source_url;
-    delete updates.license_note;
-    ({ error } = await db.from("books").update(updates).eq("id", bookId));
-  }
-  if (error) {
-    bookError.textContent = `Could not update the book: ${error.message}`;
-    return;
-  }
-  Object.assign(book, updates);
-  renderAdminBooks();
-  notifyStatsChanged();
+      const updates = {
+        title,
+        standard,
+        note: note || null,
+        tags: tags || null,
+        source_name: sourceName || null,
+        source_url: validatedSourceUrl,
+        license_note: license || null,
+      };
+      let { error } = await db.from("books").update(updates).eq("id", bookId);
+      if (error && /source_name|source_url|license_note/i.test(error.message || "")) {
+        delete updates.source_name;
+        delete updates.source_url;
+        delete updates.license_note;
+        ({ error } = await db.from("books").update(updates).eq("id", bookId));
+      }
+      if (error) {
+        if (adminEditError) adminEditError.textContent = `Could not update: ${error.message}`;
+        return false;
+      }
+      Object.assign(book, updates);
+      renderAdminBooks();
+      notifyStatsChanged();
+      return true;
+    }
+  );
 }
 
 bookAdminList.addEventListener("click", (event) => {
@@ -1734,42 +1848,67 @@ bookAdminList.addEventListener("click", (event) => {
   editBookInline(editButton.dataset.edit);
 });
 
-async function editLinkInline(linkId) {
+function editLinkInline(linkId) {
   const link = adminLinks.find((item) => item.id === linkId);
   if (!link) return;
 
-  const newTitle = window.prompt("Edit link name:", link.title);
-  if (newTitle === null) return;
-  const newUrl = window.prompt("Edit URL:", link.url);
-  if (newUrl === null) return;
-  const newTag = window.prompt("Edit short label:", link.tag || "");
-  if (newTag === null) return;
+  openAdminEditModal(
+    "Edit link or game",
+    [
+      makeModalField({ id: "editLinkTitle", label: "Link name", value: link.title, required: true }),
+      makeModalField({ id: "editLinkUrl", label: "Web address (URL)", type: "url", value: link.url, required: true }),
+      makeModalField({ id: "editLinkTag", label: "Short label", value: link.tag || "" }),
+      makeModalField({ id: "editLinkDesc", label: "Short description", value: link.description || "" }),
+      makeModalField({
+        id: "editLinkCategory",
+        label: "Category",
+        type: "select",
+        value: link.category === "game" ? "game" : "study",
+        options: [
+          { value: "study", label: "Study and code" },
+          { value: "game", label: "Games for a fresh mind" },
+        ],
+      }),
+    ],
+    async () => {
+      const title = document.getElementById("editLinkTitle").value.trim();
+      let url = document.getElementById("editLinkUrl").value.trim();
+      const tag = document.getElementById("editLinkTag").value.trim();
+      const description = document.getElementById("editLinkDesc").value.trim();
+      const category = document.getElementById("editLinkCategory").value;
 
-  const title = newTitle.trim();
-  let url = newUrl.trim();
-  if (!title || !url) {
-    linkError.textContent = "The link needs a name and a URL.";
-    return;
-  }
-  if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
-  try {
-    const parsed = new URL(url);
-    if (!/^https?:$/.test(parsed.protocol)) throw new Error("bad");
-    url = parsed.href;
-  } catch (error) {
-    linkError.textContent = "Please write a full web address, like https://example.com.";
-    return;
-  }
+      if (!title || !url) {
+        if (adminEditError) adminEditError.textContent = "Name and URL are required.";
+        return false;
+      }
+      if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+      try {
+        const parsed = new URL(url);
+        if (!/^https?:$/.test(parsed.protocol)) throw new Error("bad");
+        url = parsed.href;
+      } catch {
+        if (adminEditError) adminEditError.textContent = "Please write a full https:// web address.";
+        return false;
+      }
 
-  const updates = { title, url, tag: newTag.trim() || null };
-  const { error } = await db.from("links").update(updates).eq("id", linkId);
-  if (error) {
-    linkError.textContent = `Could not update the link: ${error.message}`;
-    return;
-  }
-  Object.assign(link, updates);
-  linkHealth.delete(linkId);
-  renderAdminLinks();
+      const updates = {
+        title,
+        url,
+        tag: tag || null,
+        description: description || null,
+        category: category === "game" ? "game" : "study",
+      };
+      const { error } = await db.from("links").update(updates).eq("id", linkId);
+      if (error) {
+        if (adminEditError) adminEditError.textContent = `Could not update: ${error.message}`;
+        return false;
+      }
+      Object.assign(link, updates);
+      linkHealth.delete(linkId);
+      renderAdminLinks();
+      return true;
+    }
+  );
 }
 
 linkAdminList.addEventListener("click", (event) => {

@@ -277,6 +277,23 @@
     </section>
   </main>
 
+  <!-- In-page edit modal (replaces window.prompt() for mobile-friendly editing) -->
+  <div id="adminEditBackdrop" class="admin-modal-backdrop hidden" aria-hidden="true"></div>
+  <div id="adminEditModal" class="admin-modal hidden" role="dialog" aria-modal="true" aria-labelledby="adminEditTitle" inert>
+    <div class="admin-modal-head">
+      <h2 id="adminEditTitle">Edit item</h2>
+      <button type="button" id="adminEditClose" class="admin-modal-close" aria-label="Close edit dialog">✕</button>
+    </div>
+    <form id="adminEditForm" class="form admin-modal-form">
+      <div id="adminEditFields"></div>
+      <p class="error admin-error" id="adminEditError" role="alert"></p>
+      <div class="admin-modal-actions">
+        <button type="button" class="btn btn-ghost" id="adminEditCancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="adminEditSave">Save changes</button>
+      </div>
+    </form>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
