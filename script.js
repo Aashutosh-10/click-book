@@ -468,7 +468,6 @@ function renderBooks(books, noteText) {
       .filter(Boolean)
       .join(" ")
       .toLowerCase();
-
     const cover = document.createElement("div");
     cover.className = `book-cover ${coverClass(book, index)}`;
     const coverUrl = book.cover_url ? safeBookUrl(book.cover_url) : null;
@@ -724,7 +723,7 @@ if (shelfTypeChips) {
   });
 }
 
-/* Live search, saved-only and type filter: hide book cards that do not match. */
+/* Live search, saved-only and type filters: hide book cards that do not match. */
 function applyShelfSearch() {
   const raw = shelfSearch ? shelfSearch.value.trim() : "";
   const query = raw.toLowerCase();
@@ -767,7 +766,7 @@ function applyShelfSearch() {
         ? `No books match “${raw}”.`
         : savedOnly && !shelfType
           ? "Showing saved books only."
-          : "Showing books for the selected type only.";
+          : "Showing books for the selected filters only.";
     }
   } else {
     if (empty) empty.remove();
@@ -1587,8 +1586,72 @@ if (aiChatForm) {
   });
 }
 
+/* Shared "Important Questions" bank. The AI writes it once per book on the
+   server, stores it in public.question_banks, and every student gets the
+   stored copy. */
+let aiBankLoading = false;
+async function loadQuestionBank() {
+  if (!aiDrawer || aiBankLoading) return;
+  aiBankLoading = true;
+  const chip = aiDrawer.querySelector('.ai-chip[data-action="question-bank"]');
+  if (chip) chip.disabled = true;
+  addAiMessage("user", "⭐ Important Questions");
+  const pending = addAiMessage("bot", "Finding important questions…", "pending");
+  try {
+    if (!db) throw new Error("Backend is not connected");
+    const { data, error } = await db.functions.invoke("study-tutor", {
+      body: {
+        action: "question_bank",
+        bookTitle: aiBook.title,
+        subject: aiBook.subject,
+        standard: aiBook.standard || aiBook.meta,
+      },
+    });
+    if (error) {
+      let friendly = "AI tutor is currently unavailable. Try again in a moment!";
+      const status = error.context && error.context.status;
+      if (status === 429) friendly = "Too many requests right now. Please wait a minute and try again.";
+      else if (status === 503) friendly = "The AI helper is busy or not set up yet. Please try again shortly.";
+      throw new Error(friendly);
+    }
+    const list = data && data.bank && Array.isArray(data.bank.questions) ? data.bank.questions : [];
+    if (!list.length) throw new Error("Empty question bank");
+
+    const lines = ["**Important questions for this book**", ""];
+    list.forEach((item, i) => {
+      const question = String(item.question || "").trim();
+      const answer = String(item.answer || "").trim();
+      if (!question) return;
+      const tag = [item.marks ? `${item.marks} marks` : "", item.importance || ""]
+        .filter(Boolean)
+        .join(" · ");
+      lines.push(`**${i + 1}. ${question}**${tag ? ` (${tag})` : ""}`);
+      if (answer) lines.push(`Answer: ${answer}`);
+      lines.push("");
+    });
+    lines.push("These are AI practice questions. Check answers with your textbook.");
+
+    pending.remove();
+    addAiMessage("bot", lines.join("\n").trim());
+    aiHistory.push({ role: "user", content: "List the important questions with answers." });
+    aiHistory.push({ role: "assistant", content: lines.join("\n").trim().slice(0, 2000) });
+  } catch (error) {
+    pending.remove();
+    const message =
+      error && error.message && /Too many|not set up|busy|unavailable/i.test(error.message)
+        ? error.message
+        : "AI tutor is currently offline. Try again in a moment!";
+    addAiMessage("bot", message, "error");
+  } finally {
+    aiBankLoading = false;
+    if (chip) chip.disabled = false;
+    if (aiUserInput) aiUserInput.focus();
+  }
+}
+
 document.querySelectorAll(".ai-chip").forEach((chip) => {
   chip.addEventListener("click", () => {
+    if (chip.dataset.action === "question-bank") return loadQuestionBank();
     sendAiQuestion(chip.dataset.prompt || chip.textContent);
   });
 });

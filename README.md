@@ -34,6 +34,11 @@ and emailed to the librarian desk.
   standard — **never the book text**. Math renders with KaTeX. Rate-limited
   atomically per IP (10/min for students; 60/min for signed-in librarians
   during batch tagging).
+- **Important Questions bank** — the **⭐ Important Questions** chip in the AI
+  drawer asks Gemini to write original exam-style questions with model answers
+  (15–20 per book). The server saves one bank per book in
+  `public.question_banks` (`sql/question_bank.sql`), so every student gets the
+  saved bank without a new AI call. Rate-limited like the AI drawer.
 - **Offline mode (PWA)** — installable web app. `sw.js` uses network-first for
   page shell files (`click-book-shell-v2`) and a bounded cache-first store for
   opened books (`click-book-books-v2`, capped at 15 books) with a **Clear
