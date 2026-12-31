@@ -215,6 +215,26 @@
 
       <hr class="admin-rule" />
 
+      <h2>AI Question Banks &amp; Sample Papers</h2>
+      <p class="admin-lede">Shared banks created by Click Book AI for students. Edit any wrong AI answer, regenerate one bank, or batch-create missing banks for every book on the shelf. Requires <code>sql/question_bank.sql</code> (including the librarian policy).</p>
+      <div class="admin-backup">
+        <button class="btn btn-primary" id="batchBanksBtn" type="button">Create banks for all books</button>
+        <p class="admin-count" id="batchBanksStatus" role="status">Skips books that already have a saved bank.</p>
+      </div>
+      <div class="admin-filter-bar">
+        <input type="search" id="admin-banks-search" placeholder="Search question banks by title, standard, or subject..." />
+        <select id="admin-banks-type">
+          <option value="">All types</option>
+          <option value="bank">Question banks</option>
+          <option value="paper">Sample papers</option>
+        </select>
+      </div>
+      <div class="book-admin-list" id="bankAdminList">
+        <p class="admin-empty">Loading saved question banks…</p>
+      </div>
+
+      <hr class="admin-rule" />
+
       <h2>Add a link or game</h2>
       <p class="admin-lede">Add a study site, a learning source or a new game for one or more standards. It appears in “Learn and play” on the site at once.</p>
 

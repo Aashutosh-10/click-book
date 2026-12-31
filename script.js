@@ -1586,9 +1586,350 @@ if (aiChatForm) {
   });
 }
 
-/* Shared "Important Questions" bank. The AI writes it once per book on the
-   server, stores it in public.question_banks, and every student gets the
-   stored copy. */
+/* Shared "Important Questions" bank & "Past Papers" helper.
+   Questions show first with a "Show answer" toggle (aria-expanded), plus a
+   5-question self-scored Practice Quiz saved on the device in localStorage. */
+const QUIZ_SCORES_KEY = "clickbook-quiz-scores";
+
+function quizBookScoreKey() {
+  return [aiBook.standard || aiBook.meta || "", aiBook.subject || "", aiBook.title || ""]
+    .map((s) => String(s).toLowerCase().trim())
+    .join("|");
+}
+
+function readQuizScores() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(QUIZ_SCORES_KEY) || "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch (error) {
+    return {};
+  }
+}
+
+function saveQuizScore(score, total) {
+  const key = quizBookScoreKey();
+  const scores = readQuizScores();
+  const prev = scores[key] || {};
+  const best = Math.max(Number(prev.best || 0), score);
+  const entry = { score, total, best, updatedAt: new Date().toISOString() };
+  scores[key] = entry;
+  try {
+    localStorage.setItem(QUIZ_SCORES_KEY, JSON.stringify(scores));
+  } catch (error) {
+    /* ignore blocked storage */
+  }
+  return entry;
+}
+
+function getQuizBestText() {
+  const entry = readQuizScores()[quizBookScoreKey()];
+  if (!entry || !entry.total) return "";
+  return `Best: ${entry.best}/${entry.total}`;
+}
+
+function buildRevealQuestionItem(item, index) {
+  const row = document.createElement("div");
+  row.className = "qb-item";
+
+  const top = document.createElement("div");
+  top.className = "qb-q-head";
+
+  const qText = document.createElement("p");
+  qText.className = "qb-question";
+  qText.innerHTML = `<strong>${index + 1}.</strong> ${formatAiText(String(item.question || "").trim())}`;
+  renderAiMath(qText);
+  top.append(qText);
+
+  const meta = document.createElement("div");
+  meta.className = "qb-meta";
+  if (item.marks) {
+    const m = document.createElement("span");
+    m.className = "qb-badge";
+    m.textContent = `${item.marks} marks`;
+    meta.append(m);
+  }
+  if (item.importance) {
+    const imp = document.createElement("span");
+    const impStr = String(item.importance).trim();
+    imp.className = `qb-badge ${/very/i.test(impStr) ? "is-hot" : ""}`;
+    imp.textContent = impStr;
+    meta.append(imp);
+  }
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "qb-toggle";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.textContent = "Show answer";
+  meta.append(toggle);
+
+  const answer = document.createElement("div");
+  answer.className = "qb-answer";
+  answer.hidden = true;
+  answer.innerHTML = formatAiText(String(item.answer || "").trim());
+  renderAiMath(answer);
+
+  toggle.addEventListener("click", () => {
+    const open = answer.hidden;
+    answer.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.textContent = open ? "Hide answer" : "Show answer";
+  });
+
+  row.append(top, meta, answer);
+  return { row, answer, toggle };
+}
+
+function renderPracticeQuiz(questions, sourceLabel) {
+  const pool = questions.filter((q) => q && q.question && q.answer);
+  if (!pool.length) return;
+  const shuffled = [...pool].sort(() => Math.random() - 0.5);
+  const picked = shuffled.slice(0, Math.min(5, shuffled.length));
+
+  const card = document.createElement("div");
+  card.className = "ai-msg bot qb-card qb-quiz";
+  let idx = 0;
+  let score = 0;
+
+  const draw = () => {
+    card.replaceChildren();
+    const head = document.createElement("div");
+    head.className = "qb-head";
+    const title = document.createElement("strong");
+    title.textContent = idx < picked.length
+      ? `Practice Quiz · Q${idx + 1} of ${picked.length}`
+      : `Quiz complete: ${score} / ${picked.length}`;
+    head.append(title);
+    card.append(head);
+
+    if (idx >= picked.length) {
+      const saved = saveQuizScore(score, picked.length);
+      const summary = document.createElement("p");
+      summary.className = "qb-quiz-summary";
+      summary.textContent = `You scored ${score} out of ${picked.length} (${saved.best}/${saved.total} best saved on this device).`;
+      const actions = document.createElement("div");
+      actions.className = "qb-controls";
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "qb-action-btn";
+      retry.textContent = "↻ Try another 5 Qs";
+      retry.addEventListener("click", () => renderPracticeQuiz(questions, sourceLabel));
+      actions.append(retry);
+      const disc = document.createElement("p");
+      disc.className = "qb-disclaimer";
+      disc.textContent = "AI practice questions. Check answers with your textbook.";
+      card.append(summary, actions, disc);
+      aiChatFeed.scrollTop = aiChatFeed.scrollHeight;
+      return;
+    }
+
+    const item = picked[idx];
+    const qText = document.createElement("p");
+    qText.className = "qb-question";
+    qText.innerHTML = formatAiText(String(item.question).trim());
+    renderAiMath(qText);
+
+    const answer = document.createElement("div");
+    answer.className = "qb-answer";
+    answer.hidden = true;
+    answer.innerHTML = formatAiText(String(item.answer).trim());
+    renderAiMath(answer);
+
+    const revealBtn = document.createElement("button");
+    revealBtn.type = "button";
+    revealBtn.className = "qb-toggle";
+    revealBtn.setAttribute("aria-expanded", "false");
+    revealBtn.textContent = "Show answer";
+
+    const gradeRow = document.createElement("div");
+    gradeRow.className = "qb-controls";
+    gradeRow.hidden = true;
+
+    const gotIt = document.createElement("button");
+    gotIt.type = "button";
+    gotIt.className = "qb-action-btn is-good";
+    gotIt.textContent = "✓ Got it";
+    gotIt.addEventListener("click", () => {
+      score += 1;
+      idx += 1;
+      draw();
+    });
+
+    const review = document.createElement("button");
+    review.type = "button";
+    review.className = "qb-action-btn";
+    review.textContent = "↺ Review again";
+    review.addEventListener("click", () => {
+      idx += 1;
+      draw();
+    });
+
+    gradeRow.append(gotIt, review);
+
+    revealBtn.addEventListener("click", () => {
+      answer.hidden = false;
+      revealBtn.hidden = true;
+      revealBtn.setAttribute("aria-expanded", "true");
+      gradeRow.hidden = false;
+      aiChatFeed.scrollTop = aiChatFeed.scrollHeight;
+    });
+
+    const disc = document.createElement("p");
+    disc.className = "qb-disclaimer";
+    disc.textContent = "AI practice questions. Check answers with your textbook.";
+
+    card.append(qText, revealBtn, answer, gradeRow, disc);
+    aiChatFeed.scrollTop = aiChatFeed.scrollHeight;
+  };
+
+  aiChatFeed.append(card);
+  draw();
+}
+
+function renderQuestionBankCard(list, headingText, cached) {
+  const card = document.createElement("div");
+  card.className = "ai-msg bot qb-card";
+
+  const head = document.createElement("div");
+  head.className = "qb-head";
+  const title = document.createElement("strong");
+  title.textContent = headingText;
+  head.append(title);
+  const sub = document.createElement("span");
+  sub.className = "qb-sub";
+  const bestText = getQuizBestText();
+  sub.textContent = [
+    `${list.length} Qs`,
+    cached ? "Saved bank" : "Freshly created",
+    bestText,
+  ].filter(Boolean).join(" · ");
+  head.append(sub);
+
+  const controls = document.createElement("div");
+  controls.className = "qb-controls";
+
+  const quizBtn = document.createElement("button");
+  quizBtn.type = "button";
+  quizBtn.className = "qb-action-btn";
+  quizBtn.textContent = `🎯 Practice quiz (${Math.min(5, list.length)} Qs)`;
+  quizBtn.addEventListener("click", () => renderPracticeQuiz(list, headingText));
+
+  const toggleAllBtn = document.createElement("button");
+  toggleAllBtn.type = "button";
+  toggleAllBtn.className = "qb-action-btn";
+  toggleAllBtn.textContent = "Show all answers";
+  let allShown = false;
+
+  controls.append(quizBtn, toggleAllBtn);
+
+  const listWrap = document.createElement("div");
+  listWrap.className = "qb-list";
+  const built = list.map((item, i) => {
+    const builtItem = buildRevealQuestionItem(item, i);
+    listWrap.append(builtItem.row);
+    return builtItem;
+  });
+
+  toggleAllBtn.addEventListener("click", () => {
+    allShown = !allShown;
+    built.forEach(({ answer, toggle }) => {
+      answer.hidden = !allShown;
+      toggle.setAttribute("aria-expanded", String(allShown));
+      toggle.textContent = allShown ? "Hide answer" : "Show answer";
+    });
+    toggleAllBtn.textContent = allShown ? "Hide all answers" : "Show all answers";
+  });
+
+  const disclaimer = document.createElement("p");
+  disclaimer.className = "qb-disclaimer";
+  disclaimer.textContent = "AI practice questions. Check answers with your textbook.";
+
+  card.append(head, controls, listWrap, disclaimer);
+  aiChatFeed.append(card);
+  aiChatFeed.scrollTop = aiChatFeed.scrollHeight;
+}
+
+function renderPastPapersCard(paper, officialLinks, cached) {
+  const card = document.createElement("div");
+  card.className = "ai-msg bot qb-card";
+
+  const head = document.createElement("div");
+  head.className = "qb-head";
+  const title = document.createElement("strong");
+  title.textContent = (paper && paper.title) || "Official Past Papers & Sample Paper";
+  head.append(title);
+  if (paper && (paper.duration || paper.totalMarks)) {
+    const sub = document.createElement("span");
+    sub.className = "qb-sub";
+    sub.textContent = [paper.duration, paper.totalMarks, cached ? "Saved paper" : "Freshly created"]
+      .filter(Boolean)
+      .join(" · ");
+    head.append(sub);
+  }
+  card.append(head);
+
+  const links = Array.isArray(officialLinks) ? officialLinks : [];
+  if (links.length) {
+    const linksBox = document.createElement("div");
+    linksBox.className = "qb-paper-links";
+    const lh = document.createElement("p");
+    lh.className = "qb-section-title";
+    lh.textContent = "Official free papers & portals";
+    linksBox.append(lh);
+    links.forEach((item) => {
+      const href = safeUrl(item && item.url);
+      if (!href) return;
+      const a = document.createElement("a");
+      a.className = "qb-official-link";
+      a.href = href;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = `${item.title || href} ↗`;
+      linksBox.append(a);
+    });
+    card.append(linksBox);
+  }
+
+  const sections = paper && Array.isArray(paper.sections) ? paper.sections : [];
+  const allQuestions = [];
+  sections.forEach((sec) => {
+    const secQs = Array.isArray(sec.questions) ? sec.questions : [];
+    if (!secQs.length) return;
+    const secTitle = document.createElement("p");
+    secTitle.className = "qb-section-title";
+    secTitle.textContent = [sec.name, sec.instructions].filter(Boolean).join(" — ");
+    card.append(secTitle);
+    const wrap = document.createElement("div");
+    wrap.className = "qb-list";
+    secQs.forEach((q) => {
+      const built = buildRevealQuestionItem(q, allQuestions.length);
+      allQuestions.push(q);
+      wrap.append(built.row);
+    });
+    card.append(wrap);
+  });
+
+  if (allQuestions.length) {
+    const controls = document.createElement("div");
+    controls.className = "qb-controls";
+    const quizBtn = document.createElement("button");
+    quizBtn.type = "button";
+    quizBtn.className = "qb-action-btn";
+    quizBtn.textContent = `🎯 Practice quiz (${Math.min(5, allQuestions.length)} Qs)`;
+    quizBtn.addEventListener("click", () => renderPracticeQuiz(allQuestions, "Sample paper"));
+    controls.append(quizBtn);
+    card.append(controls);
+  }
+
+  const disclaimer = document.createElement("p");
+  disclaimer.className = "qb-disclaimer";
+  disclaimer.textContent = "AI practice questions. Check answers with your textbook.";
+  card.append(disclaimer);
+
+  aiChatFeed.append(card);
+  aiChatFeed.scrollTop = aiChatFeed.scrollHeight;
+}
+
 let aiBankLoading = false;
 async function loadQuestionBank() {
   if (!aiDrawer || aiBankLoading) return;
@@ -1617,24 +1958,10 @@ async function loadQuestionBank() {
     const list = data && data.bank && Array.isArray(data.bank.questions) ? data.bank.questions : [];
     if (!list.length) throw new Error("Empty question bank");
 
-    const lines = ["**Important questions for this book**", ""];
-    list.forEach((item, i) => {
-      const question = String(item.question || "").trim();
-      const answer = String(item.answer || "").trim();
-      if (!question) return;
-      const tag = [item.marks ? `${item.marks} marks` : "", item.importance || ""]
-        .filter(Boolean)
-        .join(" · ");
-      lines.push(`**${i + 1}. ${question}**${tag ? ` (${tag})` : ""}`);
-      if (answer) lines.push(`Answer: ${answer}`);
-      lines.push("");
-    });
-    lines.push("These are AI practice questions. Check answers with your textbook.");
-
     pending.remove();
-    addAiMessage("bot", lines.join("\n").trim());
+    renderQuestionBankCard(list, "Important questions for this book", Boolean(data.cached));
     aiHistory.push({ role: "user", content: "List the important questions with answers." });
-    aiHistory.push({ role: "assistant", content: lines.join("\n").trim().slice(0, 2000) });
+    aiHistory.push({ role: "assistant", content: `Shown ${list.length} important practice questions for ${aiBook.title}.` });
   } catch (error) {
     pending.remove();
     const message =
@@ -1649,9 +1976,59 @@ async function loadQuestionBank() {
   }
 }
 
+let aiPapersLoading = false;
+async function loadPastPapers() {
+  if (!aiDrawer || aiPapersLoading) return;
+  aiPapersLoading = true;
+  const chip = aiDrawer.querySelector('.ai-chip[data-action="past-papers"]');
+  if (chip) chip.disabled = true;
+  addAiMessage("user", "📄 Past Papers");
+  const pending = addAiMessage("bot", "Loading official papers & practice sample paper…", "pending");
+  try {
+    if (!db) throw new Error("Backend is not connected");
+    const { data, error } = await db.functions.invoke("study-tutor", {
+      body: {
+        action: "past_papers",
+        bookTitle: aiBook.title,
+        subject: aiBook.subject,
+        standard: aiBook.standard || aiBook.meta,
+      },
+    });
+    if (error) {
+      let friendly = "Past papers helper is currently unavailable. Try again in a moment!";
+      const status = error.context && error.context.status;
+      if (status === 429) friendly = "Too many requests right now. Please wait a minute and try again.";
+      else if (status === 503) friendly = "The AI helper is busy or not set up yet. Please try again shortly.";
+      throw new Error(friendly);
+    }
+    const paper = data && data.paper ? data.paper : null;
+    const officialLinks = data && Array.isArray(data.officialLinks)
+      ? data.officialLinks
+      : (paper && Array.isArray(paper.officialLinks) ? paper.officialLinks : []);
+    if (!paper && !officialLinks.length) throw new Error("Empty past papers response");
+
+    pending.remove();
+    renderPastPapersCard(paper, officialLinks, Boolean(data && data.cached));
+    aiHistory.push({ role: "user", content: "Show official past papers and a practice sample paper." });
+    aiHistory.push({ role: "assistant", content: `Shown official paper links and AI practice sample paper for ${aiBook.title}.` });
+  } catch (error) {
+    pending.remove();
+    const message =
+      error && error.message && /Too many|not set up|busy|unavailable/i.test(error.message)
+        ? error.message
+        : "Past papers helper is currently offline. Try again in a moment!";
+    addAiMessage("bot", message, "error");
+  } finally {
+    aiPapersLoading = false;
+    if (chip) chip.disabled = false;
+    if (aiUserInput) aiUserInput.focus();
+  }
+}
+
 document.querySelectorAll(".ai-chip").forEach((chip) => {
   chip.addEventListener("click", () => {
     if (chip.dataset.action === "question-bank") return loadQuestionBank();
+    if (chip.dataset.action === "past-papers") return loadPastPapers();
     sendAiQuestion(chip.dataset.prompt || chip.textContent);
   });
 });

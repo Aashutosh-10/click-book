@@ -29,6 +29,11 @@ const adminBooksStd = document.getElementById("admin-books-std");
 const adminLinksSearch = document.getElementById("admin-links-search");
 const adminLinksStd = document.getElementById("admin-links-std");
 const checkLinksBtn = document.getElementById("check-links-btn");
+const bankAdminList = document.getElementById("bankAdminList");
+const batchBanksBtn = document.getElementById("batchBanksBtn");
+const batchBanksStatus = document.getElementById("batchBanksStatus");
+const adminBanksSearch = document.getElementById("admin-banks-search");
+const adminBanksType = document.getElementById("admin-banks-type");
 const deskEmail = document.getElementById("deskEmail");
 const backupBtn = document.getElementById("backupBtn");
 const backupStatus = document.getElementById("backupStatus");
@@ -156,6 +161,7 @@ function formatDate(value) {
 /* ---------- Desk data ---------- */
 let adminBooks = [];
 let adminLinks = [];
+let adminBanks = [];
 const linkHealth = new Map();
 
 /* Keep the quick stats bar in sync with the desk lists. */
@@ -586,7 +592,7 @@ async function openDesk(session) {
   logoutBtn.hidden = false;
   deskEmail.textContent = session.user.email;
   await Promise.all([loadRequests(), loadBooks(), loadLinks(), refreshStorageUsage()]);
-  await loadSiteSettings();
+  await Promise.all([loadSiteSettings(), loadQuestionBanks()]);
   refreshStatsBar();
 }
 
@@ -1713,6 +1719,12 @@ function makeModalField({ id, label, type = "text", value = "", placeholder = ""
       if (opt.value === String(value || "")) opt.selected = true;
       input.append(opt);
     });
+  } else if (type === "textarea") {
+    input = document.createElement("textarea");
+    input.rows = 12;
+    input.className = "admin-json-textarea";
+    input.value = String(value ?? "");
+    if (placeholder) input.placeholder = placeholder;
   } else {
     input = document.createElement("input");
     input.type = type;
@@ -1736,7 +1748,7 @@ function openAdminEditModal(heading, fieldNodes, onSubmit) {
   adminEditModal.classList.remove("hidden");
   adminEditModal.removeAttribute("inert");
   if (adminEditBackdrop) adminEditBackdrop.classList.remove("hidden");
-  const firstInput = adminEditFields.querySelector("input, select");
+  const firstInput = adminEditFields.querySelector("input, select, textarea");
   if (firstInput) setTimeout(() => firstInput.focus(), 30);
 }
 
@@ -2045,5 +2057,274 @@ if (siteSettingsForm) {
       return;
     }
     if (siteSettingsStatus) siteSettingsStatus.textContent = "Saved! Open student tabs update instantly via Realtime.";
+  });
+}
+
+/* ---------- AI Question Banks & Sample Papers manager ---------- */
+function adminBankKey(standard, subject, title, prefix = "") {
+  const core = [standard, subject, title]
+    .map((s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim())
+    .join("|");
+  return (prefix ? `${prefix}|${core}` : core).slice(0, 300);
+}
+
+function countBankQuestions(row) {
+  const b = row && row.bank;
+  if (!b || typeof b !== "object") return 0;
+  if (Array.isArray(b.questions)) return b.questions.length;
+  if (Array.isArray(b.sections)) {
+    return b.sections.reduce(
+      (sum, sec) => sum + (sec && Array.isArray(sec.questions) ? sec.questions.length : 0),
+      0
+    );
+  }
+  return 0;
+}
+
+function renderAdminBanks() {
+  if (!bankAdminList) return;
+  if (!adminBanks.length) {
+    bankAdminList.replaceChildren(
+      el("p", "admin-empty", "No saved AI question banks yet. Click \"Create banks for all books\" above or use Ask AI on the site.")
+    );
+    return;
+  }
+  const query = (adminBanksSearch ? adminBanksSearch.value : "").trim().toLowerCase();
+  const typeFilter = adminBanksType ? adminBanksType.value : "";
+  const rows = adminBanks.filter((row) => {
+    const isPaper = String(row.book_key || "").startsWith("papers|");
+    if (typeFilter === "paper" && !isPaper) return false;
+    if (typeFilter === "bank" && isPaper) return false;
+    if (!query) return true;
+    return [row.book_title, row.standard, row.subject, row.book_key].some((v) =>
+      String(v || "").toLowerCase().includes(query)
+    );
+  });
+
+  if (!rows.length) {
+    bankAdminList.replaceChildren(el("p", "admin-empty", "No saved banks match this search."));
+    return;
+  }
+
+  const nodes = rows.map((row) => {
+    const isPaper = String(row.book_key || "").startsWith("papers|");
+    const wrap = el("div", "book-admin-row");
+    wrap.append(el("span", "link-type", isPaper ? "Paper" : "Bank"));
+
+    const textWrap = el("div", "book-admin-text");
+    textWrap.append(el("strong", "", row.book_title || "Untitled"));
+    const qCount = countBankQuestions(row);
+    const meta = [row.standard, row.subject, `${qCount} Q${qCount === 1 ? "" : "s"}`]
+      .filter(Boolean)
+      .join(" · ");
+    textWrap.append(el("span", "", meta));
+    wrap.append(textWrap);
+
+    const editBtn = el("button", "link-button", "Edit");
+    editBtn.type = "button";
+    editBtn.dataset.editBank = String(row.book_key || "");
+
+    const regenBtn = el("button", "link-button", "Regen");
+    regenBtn.type = "button";
+    regenBtn.dataset.regenBank = String(row.book_key || "");
+
+    const delBtn = el("button", "link-button", "Delete");
+    delBtn.type = "button";
+    delBtn.dataset.deleteBank = String(row.book_key || "");
+
+    wrap.append(editBtn, regenBtn, delBtn);
+    return wrap;
+  });
+
+  bankAdminList.replaceChildren(...nodes);
+}
+
+async function loadQuestionBanks() {
+  if (!db || !bankAdminList) return;
+  const { data, error } = await db
+    .from("question_banks")
+    .select("book_key, book_title, subject, standard, bank, created_at")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    adminBanks = [];
+    bankAdminList.replaceChildren(
+      el(
+        "p",
+        "admin-empty",
+        `Could not load question banks: ${error.message}. Run sql/question_bank.sql in Supabase SQL Editor.`
+      )
+    );
+    return;
+  }
+  adminBanks = data || [];
+  renderAdminBanks();
+}
+
+if (adminBanksSearch) adminBanksSearch.addEventListener("input", renderAdminBanks);
+if (adminBanksType) adminBanksType.addEventListener("change", renderAdminBanks);
+
+if (bankAdminList) {
+  bankAdminList.addEventListener("click", async (event) => {
+    const editBtn = event.target.closest("[data-edit-bank]");
+    if (editBtn) {
+      const key = editBtn.dataset.editBank;
+      const row = adminBanks.find((item) => item.book_key === key);
+      if (!row) return;
+      openAdminEditModal(
+        `Edit ${String(key).startsWith("papers|") ? "sample paper" : "question bank"}: ${row.book_title}`,
+        [
+          makeModalField({
+            id: "editBankJson",
+            label: "Questions JSON (fix any wrong answer or question carefully)",
+            type: "textarea",
+            value: JSON.stringify(row.bank || {}, null, 2),
+            required: true,
+          }),
+        ],
+        async () => {
+          const raw = document.getElementById("editBankJson").value;
+          let parsed;
+          try {
+            parsed = JSON.parse(raw);
+          } catch (err) {
+            if (adminEditError) adminEditError.textContent = `Invalid JSON: ${err.message}`;
+            return false;
+          }
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            if (adminEditError) adminEditError.textContent = "Root value must be a JSON object.";
+            return false;
+          }
+          const { error } = await db
+            .from("question_banks")
+            .update({ bank: parsed })
+            .eq("book_key", key);
+          if (error) {
+            if (adminEditError) adminEditError.textContent = `Could not save: ${error.message}`;
+            return false;
+          }
+          row.bank = parsed;
+          renderAdminBanks();
+          return true;
+        }
+      );
+      return;
+    }
+
+    const regenBtn = event.target.closest("[data-regen-bank]");
+    if (regenBtn) {
+      const key = regenBtn.dataset.regenBank;
+      const row = adminBanks.find((item) => item.book_key === key);
+      if (!row) return;
+      const isPaper = String(key).startsWith("papers|");
+      const ok = window.confirm(
+        `Regenerate "${row.book_title}" (${row.standard}) with Gemini? This replaces the saved ${isPaper ? "sample paper" : "question bank"}.`
+      );
+      if (!ok) return;
+      regenBtn.disabled = true;
+      regenBtn.textContent = "…";
+      try {
+        const { data, error } = await db.functions.invoke("study-tutor", {
+          body: {
+            action: isPaper ? "past_papers" : "question_bank",
+            bookTitle: row.book_title,
+            subject: row.subject || "",
+            standard: row.standard || "",
+            regenerate: true,
+          },
+        });
+        if (error || (data && data.error)) {
+          throw new Error((data && data.error) || (error && error.message) || "Failed");
+        }
+        await loadQuestionBanks();
+        if (batchBanksStatus) batchBanksStatus.textContent = `Regenerated "${row.book_title}".`;
+      } catch (err) {
+        regenBtn.disabled = false;
+        regenBtn.textContent = "Regen";
+        if (batchBanksStatus) batchBanksStatus.textContent = `Regenerate failed: ${err.message}`;
+      }
+      return;
+    }
+
+    const delBtn = event.target.closest("[data-delete-bank]");
+    if (delBtn) {
+      const key = delBtn.dataset.deleteBank;
+      const row = adminBanks.find((item) => item.book_key === key);
+      if (!row) return;
+      const ok = window.confirm(
+        `Delete the saved AI bank for "${row.book_title}" (${row.standard})? This cannot be undone.`
+      );
+      if (!ok) return;
+      delBtn.disabled = true;
+      const { error } = await db.from("question_banks").delete().eq("book_key", key);
+      if (error) {
+        delBtn.disabled = false;
+        if (batchBanksStatus) batchBanksStatus.textContent = `Delete failed: ${error.message}`;
+        return;
+      }
+      await loadQuestionBanks();
+      if (batchBanksStatus) batchBanksStatus.textContent = `Deleted bank for "${row.book_title}".`;
+    }
+  });
+}
+
+if (batchBanksBtn) {
+  batchBanksBtn.addEventListener("click", async () => {
+    if (!db || !adminBooks.length) {
+      if (batchBanksStatus) batchBanksStatus.textContent = "No books loaded yet.";
+      return;
+    }
+    const existingKeys = new Set(adminBanks.map((row) => row.book_key));
+    const missing = adminBooks.filter((book) => {
+      const k = adminBankKey(book.standard, book.note || "", book.title);
+      return !existingKeys.has(k);
+    });
+    if (!missing.length) {
+      if (batchBanksStatus) batchBanksStatus.textContent = "Every book on the shelf already has a saved question bank!";
+      return;
+    }
+    const ok = window.confirm(
+      `Create AI question banks for ${missing.length} book${missing.length === 1 ? "" : "s"} without one yet? This calls Gemini once per book (up to 60/min librarian limit).`
+    );
+    if (!ok) return;
+
+    batchBanksBtn.disabled = true;
+    let created = 0;
+    let failed = 0;
+
+    for (let i = 0; i < missing.length; i += 1) {
+      const book = missing[i];
+      if (batchBanksStatus) {
+        batchBanksStatus.textContent = `Creating ${i + 1} of ${missing.length}: ${book.title} (${book.standard})…`;
+      }
+      try {
+        const { data, error } = await db.functions.invoke("study-tutor", {
+          body: {
+            action: "question_bank",
+            bookTitle: book.title,
+            subject: book.note || "",
+            standard: book.standard || "",
+          },
+        });
+        if (error || (data && data.error) || !data || !data.bank) {
+          failed += 1;
+        } else {
+          created += 1;
+        }
+      } catch (err) {
+        failed += 1;
+      }
+      if (i < missing.length - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+    }
+
+    batchBanksBtn.disabled = false;
+    await loadQuestionBanks();
+    if (batchBanksStatus) {
+      batchBanksStatus.textContent =
+        `Done! Created ${created} bank${created === 1 ? "" : "s"}` +
+        (failed ? `, ${failed} failed (try again shortly).` : ".");
+    }
   });
 }

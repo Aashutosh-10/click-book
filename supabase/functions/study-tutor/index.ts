@@ -107,13 +107,174 @@ function cleanupOldLogs(cfg: { url: string; key: string }) {
 }
 
 type BankQuestion = { question: string; answer: string; marks: string; importance: string };
+type PaperLink = { title: string; url: string; source: string; license: string };
+type PaperSection = { name: string; instructions: string; questions: BankQuestion[] };
+type SamplePaper = {
+  title: string;
+  duration: string;
+  totalMarks: string;
+  note: string;
+  sections: PaperSection[];
+  officialLinks: PaperLink[];
+};
 
 // One shared question bank per book, keyed by standard, subject and title.
-function bankKey(standard: string, subject: string, title: string) {
-  return [standard, subject, title]
+function bankKey(standard: string, subject: string, title: string, prefix = "") {
+  const core = [standard, subject, title]
     .map((s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim())
-    .join("|")
-    .slice(0, 300);
+    .join("|");
+  const full = prefix ? `${prefix}|${core}` : core;
+  return full.slice(0, 300);
+}
+
+// Verified HTTPS 200 official free links only (no Shaalaa, no broken SSL sites).
+function officialPapersForStandard(standard: string): PaperLink[] {
+  const std = standard.toLowerCase();
+  const isCollege = /college|year\s*[123]|degree/.test(std);
+  const numMatch = std.match(/\b(6|7|8|9|10|11|12)\b/);
+  const cls = numMatch ? Number(numMatch[1]) : 0;
+
+  if (isCollege) {
+    return [
+      {
+        title: "NDLI — Free Digital Library & Past Papers",
+        url: "https://ndl.iitkgp.ac.in/",
+        source: "NDLI (IIT Kharagpur)",
+        license: "Official free link",
+      },
+      {
+        title: "MIT OpenCourseWare — Exams & Solutions",
+        url: "https://ocw.mit.edu/",
+        source: "MIT OpenCourseWare",
+        license: "CC-BY-NC-SA",
+      },
+      {
+        title: "NPTEL — Courses & Assignment Prep",
+        url: "https://nptel.ac.in/",
+        source: "NPTEL",
+        license: "Official free link",
+      },
+    ];
+  }
+
+  const links: PaperLink[] = [
+    {
+      title: "NCERT Textbooks & Resources (DIKSHA)",
+      url: "https://diksha.gov.in/ncert/",
+      source: "NCERT (DIKSHA)",
+      license: "Official free link",
+    },
+  ];
+
+  if (cls === 10) {
+    links.unshift(
+      {
+        title: "CBSE Class 10 Sample Papers (2026-27)",
+        url: "https://cbseacademic.nic.in/SQP_CLASSX_2026-27.html",
+        source: "CBSE Academic",
+        license: "Official free link",
+      },
+      {
+        title: "CBSE Previous Years' Question Papers",
+        url: "https://www.cbse.gov.in/cbsenew/question-paper.html",
+        source: "CBSE Official",
+        license: "Official free link",
+      },
+      {
+        title: "CBSE Class 10 Official Question Bank",
+        url: "https://cbseacademic.nic.in/qbclass10.html",
+        source: "CBSE Academic",
+        license: "Official free link",
+      }
+    );
+  } else if (cls === 12) {
+    links.unshift(
+      {
+        title: "CBSE Class 12 Sample Papers (2026-27)",
+        url: "https://cbseacademic.nic.in/SQP_CLASSXII_2026-27.html",
+        source: "CBSE Academic",
+        license: "Official free link",
+      },
+      {
+        title: "CBSE Previous Years' Question Papers",
+        url: "https://www.cbse.gov.in/cbsenew/question-paper.html",
+        source: "CBSE Official",
+        license: "Official free link",
+      },
+      {
+        title: "CBSE Class 12 Official Question Bank",
+        url: "https://cbseacademic.nic.in/qbclass12.html",
+        source: "CBSE Academic",
+        license: "Official free link",
+      }
+    );
+  } else if (cls === 9 || cls === 11) {
+    links.unshift(
+      {
+        title: "CBSE Curriculum & Syllabus (2026-27)",
+        url: "https://cbseacademic.nic.in/curriculum_2027.html",
+        source: "CBSE Academic",
+        license: "Official free link",
+      },
+      {
+        title: "CBSE Academic Sample Papers Hub",
+        url: "https://cbseacademic.nic.in/",
+        source: "CBSE Academic",
+        license: "Official free link",
+      }
+    );
+  } else {
+    links.push({
+      title: "DIKSHA — Explore State & CBSE Resources",
+      url: "https://diksha.gov.in/explore",
+      source: "DIKSHA (MoE)",
+      license: "Official free link",
+    });
+  }
+
+  return links;
+}
+
+function cleanSamplePaper(raw: unknown, bookTitle: string, standard: string): SamplePaper | null {
+  if (!raw || typeof raw !== "object") return null;
+  const src = raw as Record<string, unknown>;
+  const rawSections = Array.isArray(src.sections) ? src.sections : [];
+  const sections: PaperSection[] = [];
+  for (const sec of rawSections.slice(0, 6)) {
+    if (!sec || typeof sec !== "object") continue;
+    const s = sec as Record<string, unknown>;
+    const rawQs = Array.isArray(s.questions) ? s.questions : [];
+    const questions: BankQuestion[] = [];
+    for (const item of rawQs.slice(0, 12)) {
+      if (!item || typeof item !== "object") continue;
+      const q = item as Record<string, unknown>;
+      const question = clean(q.question ?? q.q, 600);
+      const answer = clean(q.answer ?? q.a, 2000);
+      if (!question || !answer) continue;
+      questions.push({
+        question,
+        answer,
+        marks: clean(q.marks, 20) || "1",
+        importance: clean(q.importance ?? q.type, 40) || "Practice",
+      });
+    }
+    if (questions.length) {
+      sections.push({
+        name: clean(s.name ?? s.title, 80) || `Section ${String.fromCharCode(65 + sections.length)}`,
+        instructions: clean(s.instructions, 200),
+        questions,
+      });
+    }
+  }
+  if (!sections.length) return null;
+  return {
+    title: clean(src.title, 160) || `${bookTitle} — AI Practice Sample Paper`,
+    duration: clean(src.duration, 40) || "3 hours",
+    totalMarks: clean(src.totalMarks ?? src.total_marks, 30) || "80 marks",
+    note: "AI practice sample paper — not an official board question paper. Check answers with your textbook.",
+    sections,
+    officialLinks: officialPapersForStandard(standard),
+  };
 }
 
 function cleanBank(raw: unknown): { questions: BankQuestion[] } | null {
@@ -215,7 +376,7 @@ async function saveBank(
   bookTitle: string,
   subject: string,
   standard: string,
-  bank: { questions: BankQuestion[] }
+  bank: Record<string, unknown>
 ) {
   try {
     const res = await fetch(`${cfg.url}/rest/v1/question_banks?on_conflict=book_key`, {
@@ -259,11 +420,13 @@ Deno.serve(async (req) => {
   const standard = clean(body.standard, 80);
   const action = clean(body.action, 40);
   const question = clean(body.question, 1500);
-  if (action !== "question_bank" && !question) return json({ error: "Question is empty" }, 400);
+  const isBankAction = action === "question_bank" || action === "past_papers";
+  if (!isBankAction && !question) return json({ error: "Question is empty" }, 400);
 
   const ip = clientIp(req);
   const authHeader = req.headers.get("authorization") || "";
   const librarian = await isLibrarianRequest(cfg, authHeader);
+  const regenerate = librarian && body.regenerate === true;
   const bucket = librarian ? "study-tutor-admin" : "study-tutor";
   const maxPerWindow = librarian ? LIBRARIAN_RATE_LIMIT_MAX : STUDENT_RATE_LIMIT_MAX;
 
@@ -299,8 +462,10 @@ Deno.serve(async (req) => {
   if (action === "question_bank") {
     if (!bookTitle) return json({ error: "Book title is missing" }, 400);
     const key = bankKey(standard, subject, bookTitle);
-    const saved = await loadBank(cfg, key);
-    if (saved) return json({ bank: saved, cached: true });
+    if (!regenerate) {
+      const saved = await loadBank(cfg, key);
+      if (saved) return json({ bank: saved, cached: true, bookKey: key });
+    }
 
     const bankApiKey = Deno.env.get("GEMINI_API_KEY");
     if (!bankApiKey) {
@@ -329,9 +494,57 @@ Deno.serve(async (req) => {
         return json({ error: "Could not create the question bank. Please try again in a minute." }, 503);
       }
       await saveBank(cfg, key, bookTitle, subject, standard, bank);
-      return json({ bank, cached: false });
+      return json({ bank, cached: false, bookKey: key });
     } catch (error) {
       console.error("question bank failed", String(error));
+      return json({ error: "AI is busy. Please try again in a minute." }, 503);
+    }
+  }
+
+  // Shared past papers & AI sample paper: verified official links + one cached exam-pattern paper.
+  if (action === "past_papers") {
+    if (!bookTitle) return json({ error: "Book title is missing" }, 400);
+    const key = bankKey(standard, subject, bookTitle, "papers");
+    const officialLinks = officialPapersForStandard(standard);
+    if (!regenerate) {
+      const saved = await loadBank(cfg, key);
+      if (saved) {
+        return json({
+          paper: { ...saved, officialLinks },
+          officialLinks,
+          cached: true,
+          bookKey: key,
+        });
+      }
+    }
+
+    const paperApiKey = Deno.env.get("GEMINI_API_KEY");
+    if (!paperApiKey) {
+      console.error("GEMINI_API_KEY is not set");
+      return json({ error: "The AI helper is not set up yet. Please try again later." }, 503);
+    }
+    const paperPrompt = [
+      "You are Click Book AI, an Indian school and college exam paper setter.",
+      `Write ONE original practice sample question paper in exam pattern for \"${bookTitle}\" (subject: ${subject || "general"}) for ${standard || "school"}.`,
+      "Write ONLY original questions and model answers. NEVER copy or claim to be an official past board question paper.",
+      "Return ONLY valid JSON in this exact shape: {\"title\":\"...\",\"duration\":\"3 hours\",\"totalMarks\":\"80 marks\",\"sections\":[{\"name\":\"Section A\",\"instructions\":\"Short objective questions\",\"questions\":[{\"question\":\"...\",\"answer\":\"...\",\"marks\":\"1\",\"importance\":\"Practice\"}]}]}",
+      "Include 3 sections: Section A (4 short 1-mark questions), Section B (3 questions of 2-3 marks), Section C (2 long questions of 4-5 marks). Keep answers accurate, concise, plain-text math only, no HTML, no tables.",
+    ].join(" ");
+    try {
+      const raw = await callGemini(
+        paperApiKey,
+        paperPrompt,
+        [{ role: "user", text: `Create a practice sample paper for ${bookTitle}.` }],
+        { maxOutputTokens: 4096, temperature: 0.4, responseMimeType: "application/json" }
+      );
+      const paper = raw ? cleanSamplePaper(parseJsonLoose(raw), bookTitle, standard) : null;
+      if (!paper) {
+        return json({ error: "Could not create the sample paper. Please try again in a minute." }, 503);
+      }
+      await saveBank(cfg, key, bookTitle, subject, standard, paper);
+      return json({ paper, officialLinks, cached: false, bookKey: key });
+    } catch (error) {
+      console.error("past papers failed", String(error));
       return json({ error: "AI is busy. Please try again in a minute." }, 503);
     }
   }

@@ -363,3 +363,15 @@
   gap: 0.65rem;
   margin-top: 0.35rem;
 }
+
+.admin-json-textarea {
+  width: 100%;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: inherit;
+  resize: vertical;
+}
