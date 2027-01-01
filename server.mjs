@@ -204,8 +204,13 @@ async function getBooksCached() {
     return cache.books.data;
   }
   const cols =
-    "id,title,standard,note,cover_color,file_url,cover_url,tags,source_name,source_url,license_note,created_at";
+    "id,title,standard,note,cover_color,file_url,cover_url,tags,source_name,source_url,license_note,page_count,file_size_bytes,has_text_layer,chapters,created_at";
   let data = await sbFetch(`/rest/v1/books?select=${cols}&order=created_at.desc`);
+  if (!Array.isArray(data)) {
+    data = await sbFetch(
+      `/rest/v1/books?select=id,title,standard,note,cover_color,file_url,cover_url,tags,source_name,source_url,license_note,created_at&order=created_at.desc`
+    );
+  }
   if (!Array.isArray(data)) {
     data = await sbFetch(
       `/rest/v1/books?select=id,title,standard,note,cover_color,file_url,cover_url,tags,created_at&order=created_at.desc`
@@ -376,10 +381,10 @@ function renderIndexSsr({ title, description, canonicalUrl, preselectedStandard,
   return html;
 }
 
-function renderBookPage(book, origin) {
+function renderBookPage(book, origin, allBooks = []) {
   const title = `${book.title} (${book.standard}) — Click Book`;
   const desc = [
-    `Free required book on Click Book for ${book.standard}.`,
+    `Free book on Click Book for ${book.standard}.`,
     book.note || "",
     book.source_name ? `Source: ${book.source_name}.` : "",
   ]
@@ -393,6 +398,47 @@ function renderBookPage(book, origin) {
   const isPdf = Boolean(fileUrl && /\.pdf(?:[?#]|$)/i.test(fileUrl));
   const openHref = fileUrl || sourceUrl || "";
   const badges = [book.source_name, book.license_note].filter(Boolean).join(" · ");
+  const stdObj = STANDARDS.find((s) => normalizeStandard(s.label) === normalizeStandard(book.standard));
+  const stdHref = stdObj ? `/std/${stdObj.slug}` : "/";
+  const chapters = Array.isArray(book.chapters)
+    ? book.chapters.filter((ch) => ch && ch.title && Number(ch.page) >= 1)
+    : [];
+  const metaParts = [];
+  if (book.page_count) metaParts.push(`${book.page_count} pages`);
+  if (book.file_size_bytes) {
+    const mb = book.file_size_bytes / (1024 * 1024);
+    metaParts.push(mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.max(1, Math.round(book.file_size_bytes / 1024))} KB`);
+  }
+  if (book.has_text_layer === false) metaParts.push("Scanned PDF");
+  const related = (Array.isArray(allBooks) ? allBooks : [])
+    .filter((b) => b && b.id !== book.id && normalizeStandard(b.standard) === normalizeStandard(book.standard))
+    .slice(0, 6);
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: `${origin}/` },
+          { "@type": "ListItem", position: 2, name: book.standard, item: `${origin}${stdHref}` },
+          { "@type": "ListItem", position: 3, name: book.title, item: canonical },
+        ],
+      },
+      {
+        "@type": "LearningResource",
+        name: book.title,
+        description: desc,
+        url: canonical,
+        educationalLevel: book.standard,
+        learningResourceType: isPdf ? "Textbook PDF" : "Study Resource",
+        isAccessibleForFree: true,
+        ...(book.note ? { about: book.note } : {}),
+        ...(coverUrl ? { image: coverUrl } : {}),
+        ...(book.page_count ? { numberOfPages: book.page_count } : {}),
+      },
+    ],
+  };
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -412,19 +458,30 @@ function renderBookPage(book, origin) {
   <meta name="twitter:title" content="${escHtml(title)}" />
   <meta name="twitter:description" content="${escHtml(desc)}" />
   <meta name="twitter:image" content="${escHtml(ogImage)}" />
+  <script type="application/ld+json">${safeJsonForScript(jsonLd)}</script>
   <link rel="stylesheet" href="/styles.css" />
   <style>
     .book-ssr-wrap { max-width: 980px; margin: 0 auto; padding: 2rem 1.2rem 4rem; }
+    .book-ssr-crumb { display: flex; flex-wrap: wrap; gap: 0.4rem; font-size: 0.8rem; color: #94a3b8; margin: 0 0 1.1rem; }
+    .book-ssr-crumb a { color: #38bdf8; text-decoration: none; }
     .book-ssr-card { display: grid; grid-template-columns: 240px 1fr; gap: 2rem; align-items: start; padding: 1.6rem; border: 1px solid rgba(148,163,184,0.28); border-radius: 18px; background: rgba(15,23,42,0.72); color: #f8fafc; backdrop-filter: blur(18px); }
     .book-ssr-cover { width: 100%; border-radius: 12px; border: 1px solid rgba(148,163,184,0.25); background: #1e293b; }
     .book-ssr-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.2rem; }
+    .book-ssr-section { margin-top: 1.6rem; padding: 1.2rem 1.4rem; border: 1px solid rgba(148,163,184,0.24); border-radius: 14px; background: rgba(15,23,42,0.55); color: #e2e8f0; }
+    .book-ssr-chapters { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.5rem; margin: 0.8rem 0 0; padding: 0; list-style: none; }
+    .book-ssr-chapters a { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.45rem 0.65rem; border: 1px solid rgba(148,163,184,0.2); border-radius: 8px; color: #e2e8f0; text-decoration: none; font-size: 0.82rem; }
+    .book-ssr-chapters a:hover { border-color: #38bdf8; }
     .book-ssr-frame { width: 100%; height: 78vh; margin-top: 1.6rem; border: 1px solid rgba(148,163,184,0.28); border-radius: 14px; background: #0f172a; }
     @media (max-width: 720px) { .book-ssr-card { grid-template-columns: 1fr; } .book-ssr-cover { max-width: 210px; } }
   </style>
 </head>
 <body class="theme-futuristic">
   <main class="book-ssr-wrap">
-    <p><a href="/" class="btn btn-ghost">← Back to Click Book shelf</a></p>
+    <nav class="book-ssr-crumb" aria-label="Breadcrumb">
+      <a href="/">Home</a><span>›</span>
+      <a href="${escHtml(stdHref)}">${escHtml(book.standard)}</a><span>›</span>
+      <span aria-current="page">${escHtml(book.title)}</span>
+    </nav>
     <article class="book-ssr-card">
       ${
         coverUrl
@@ -434,6 +491,7 @@ function renderBookPage(book, origin) {
       <div>
         <p class="eyebrow">${escHtml(book.standard)}${book.note ? " · " + escHtml(book.note) : ""}</p>
         <h1 style="margin:0.2rem 0 0.6rem;font-size:clamp(1.7rem,4vw,2.6rem);">${escHtml(book.title)}</h1>
+        ${metaParts.length ? `<p style="color:#cbd5e1;font-size:0.86rem;">${escHtml(metaParts.join(" · "))}</p>` : ""}
         ${badges ? `<p><span class="book-source-badge">${escHtml(badges)}</span></p>` : ""}
         ${book.tags ? `<p style="color:#94a3b8;font-size:0.86rem;">Topics: ${escHtml(book.tags)}</p>` : ""}
         <div class="book-ssr-actions">
@@ -447,8 +505,22 @@ function renderBookPage(book, origin) {
       </div>
     </article>
     ${
+      isPdf && chapters.length
+        ? `<section class="book-ssr-section"><h2 style="margin:0;font-size:1.1rem;">Chapters</h2><ul class="book-ssr-chapters">${chapters
+            .map((ch) => `<li><a href="${escHtml(`${fileUrl}#page=${Number(ch.page)}`)}" target="_blank" rel="noopener noreferrer"><span>${escHtml(ch.title)}</span><small>p. ${Number(ch.page)}</small></a></li>`)
+            .join("")}</ul></section>`
+        : ""
+    }
+    ${
       isPdf
         ? `<iframe class="book-ssr-frame" src="${escHtml(fileUrl)}" title="${escHtml(book.title)} PDF Reader"></iframe>`
+        : ""
+    }
+    ${
+      related.length
+        ? `<section class="book-ssr-section"><h2 style="margin:0;font-size:1.1rem;">More books for ${escHtml(book.standard)}</h2><ul class="book-ssr-chapters">${related
+            .map((b) => `<li><a href="/book/${encodeURIComponent(b.id)}"><span>${escHtml(b.title)}</span><small>${escHtml(b.note || "Open")}</small></a></li>`)
+            .join("")}</ul></section>`
         : ""
     }
   </main>
@@ -617,7 +689,7 @@ const server = http.createServer(async (req, res) => {
       send(res, 404, "<h1>Book not found</h1><p><a href='/'>Back to Click Book</a></p>");
       return;
     }
-    send(res, 200, renderBookPage(book, origin), "text/html; charset=utf-8", {
+    send(res, 200, renderBookPage(book, origin, books), "text/html; charset=utf-8", {
       "Cache-Control": "public, max-age=60",
     });
     return;

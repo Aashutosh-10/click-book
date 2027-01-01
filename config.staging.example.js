@@ -9,5 +9,5 @@ window.CLICK_BOOK_CONFIG = {
      1x00000000000000000000AA (site key) + 1x0000000000000000000000000000000AA (secret). */
   turnstileSiteKey: "1x00000000000000000000AA",
   /* Shared contact email shown in the Privacy & Copyright section */
-  contactEmail: "aashutoshmishra2008@gmail.com",
+  contactEmail: "clickonbook@gmail.com",
 };

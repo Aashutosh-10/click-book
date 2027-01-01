@@ -498,11 +498,12 @@
     </div>
   </footer>
 
-  <!-- Book reader modal (PDF inline + mobile fallback + EPUB card view) -->
+  <!-- Book reader modal (PDF inline + chapter TOC + mobile fallback + cross-links + EPUB card view) -->
   <div id="reader-modal" class="reader-modal hidden" role="dialog" aria-modal="true" aria-labelledby="reader-title" inert>
     <div class="reader-topbar">
       <strong id="reader-title">Book Reader</strong>
       <div class="reader-actions">
+        <button id="reader-toc-toggle" type="button" class="reader-toc-btn" aria-expanded="false" hidden>📑 Chapters</button>
         <a id="reader-download" href="#" target="_blank" rel="noopener noreferrer">Download PDF ↗</a>
         <button id="close-reader" type="button" aria-label="Close Reader">✕</button>
       </div>
@@ -510,8 +511,14 @@
     <div class="reader-fallback-bar" id="readerFallbackBar">
       <span>Trouble viewing on mobile?</span>
       <a id="reader-direct" href="#" target="_blank" rel="noopener noreferrer">Open PDF directly ↗</a>
+      <span class="reader-crosslinks">
+        <button type="button" class="reader-xlink" data-reader-ai="question_bank">⭐ Important Qs</button>
+        <button type="button" class="reader-xlink" data-reader-ai="revision_notes">⚡ Revision Sheet</button>
+        <button type="button" class="reader-xlink" data-reader-ai="past_papers">📄 Past Papers</button>
+      </span>
     </div>
     <div class="reader-body">
+      <aside id="readerTocPanel" class="reader-toc-panel" aria-label="Book chapters" hidden></aside>
       <iframe id="reader-iframe" title="PDF Reader"></iframe>
       <div id="reader-epub-view" class="reader-epub-view" hidden>
         <div class="reader-epub-card">
@@ -532,6 +539,19 @@
         <span class="ai-badge">✨ CLICK BOOK AI</span>
         <h3 id="ai-book-title">Mathematics Part II</h3>
         <p id="ai-book-meta">Standard 10 · Geometry</p>
+        <div class="ai-controls-row">
+          <label for="aiLangSelect" class="sr-only">Language</label>
+          <select id="aiLangSelect" class="ai-lang-select" aria-label="AI explanation language">
+            <option value="en">English</option>
+            <option value="hinglish">Hinglish</option>
+            <option value="hi">हिन्दी (Hindi)</option>
+            <option value="mr">मराठी (Marathi)</option>
+          </select>
+          <span id="aiChapterPill" class="ai-chapter-pill" hidden>
+            <span id="aiChapterText"></span>
+            <button type="button" id="aiChapterClear" aria-label="Clear chapter focus">×</button>
+          </span>
+        </div>
       </div>
       <button id="close-ai-drawer" type="button" aria-label="Close AI Tutor">✕</button>
     </div>
@@ -539,9 +559,10 @@
     <div class="ai-quick-chips">
       <button type="button" class="ai-chip" data-prompt="Summarize the most important formulas and theorems for this subject for board exams.">📐 Key Formulas</button>
       <button type="button" class="ai-chip" data-prompt="Create a 5-question MCQ practice quiz with answers at the end.">📝 5-Q Quiz</button>
-      <button type="button" class="ai-chip" data-prompt="Explain the hardest concepts in simple Hinglish for quick revision.">🗣️ Hinglish Revision</button>
+      <button type="button" class="ai-chip" data-action="revision-notes">⚡ Quick Revision</button>
       <button type="button" class="ai-chip" data-action="question-bank" data-prompt="List the most important exam questions for this book with model answers.">⭐ Important Questions</button>
       <button type="button" class="ai-chip" data-action="past-papers" data-prompt="Show official past papers and a practice sample paper for this book.">📄 Past Papers</button>
+      <button type="button" class="ai-chip ai-chip-missed" id="aiMissedChip" data-action="missed-quiz" hidden>🔁 Missed (0)</button>
     </div>
 
     <div id="ai-chat-feed" class="ai-chat-feed" aria-live="polite">
@@ -556,6 +577,7 @@
   </aside>
 
   <div id="shellDockMount"></div>
+  <div id="printSheetMount" class="print-sheet-mount" aria-hidden="true"></div>
   <div id="cmdPaletteBackdrop" class="cmd-backdrop hidden" aria-hidden="true"></div>
   <div id="cmdPalette" class="cmd-palette hidden" role="dialog" aria-modal="true" aria-label="Quick search command palette" inert>
     <div class="cmd-head">

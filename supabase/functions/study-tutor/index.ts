@@ -117,14 +117,66 @@ type SamplePaper = {
   sections: PaperSection[];
   officialLinks: PaperLink[];
 };
+type RevisionSheet = {
+  title: string;
+  summary: string;
+  keyDefinitions: string[];
+  formulas: string[];
+  commonMistakes: string[];
+  memoryTips: string[];
+  note: string;
+};
 
-// One shared question bank per book, keyed by standard, subject and title.
-function bankKey(standard: string, subject: string, title: string, prefix = "") {
-  const core = [standard, subject, title]
-    .map((s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim())
-    .join("|");
-  const full = prefix ? `${prefix}|${core}` : core;
-  return full.slice(0, 300);
+const LANG_LABELS: Record<string, string> = {
+  en: "Simple English",
+  hinglish: "Simple Hinglish (Hindi written in English letters)",
+  hi: "Hindi (Devanagari script)",
+  mr: "Marathi (Devanagari script)",
+};
+
+function cleanLang(value: unknown): string {
+  const v = String(value || "en").toLowerCase().trim();
+  return Object.prototype.hasOwnProperty.call(LANG_LABELS, v) ? v : "en";
+}
+
+// One shared question bank per book, keyed by optional prefix/lang/chapter + standard|subject|title.
+// English whole-book banks keep the exact original key format so existing cached rows stay valid.
+function bankKey(standard: string, subject: string, title: string, prefix = "", lang = "en", chapter = "") {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const parts: string[] = [];
+  if (prefix) parts.push(prefix);
+  if (lang && lang !== "en") parts.push(`lang:${lang}`);
+  if (chapter) parts.push(`ch:${norm(chapter).slice(0, 60)}`);
+  parts.push(norm(standard), norm(subject), norm(title));
+  return parts.join("|").slice(0, 300);
+}
+
+function cleanStringList(raw: unknown, maxItems = 10, maxLen = 400): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .slice(0, maxItems)
+    .map((item) => clean(item, maxLen))
+    .filter(Boolean);
+}
+
+function cleanRevisionSheet(raw: unknown, bookTitle: string, chapter: string): RevisionSheet | null {
+  if (!raw || typeof raw !== "object") return null;
+  const src = raw as Record<string, unknown>;
+  const summary = clean(src.summary, 1200);
+  const keyDefinitions = cleanStringList(src.keyDefinitions ?? src.definitions, 10, 400);
+  const formulas = cleanStringList(src.formulas, 10, 300);
+  const commonMistakes = cleanStringList(src.commonMistakes ?? src.mistakes, 8, 300);
+  const memoryTips = cleanStringList(src.memoryTips ?? src.tips, 8, 300);
+  if (!summary && !keyDefinitions.length && !formulas.length) return null;
+  return {
+    title: clean(src.title, 160) || `${chapter ? chapter + " — " : ""}${bookTitle} Quick Revision`,
+    summary,
+    keyDefinitions,
+    formulas,
+    commonMistakes,
+    memoryTips,
+    note: "AI practice revision sheet. Check important facts and formulas with your textbook.",
+  };
 }
 
 // Verified HTTPS 200 official free links only (no Shaalaa, no broken SSL sites).
@@ -420,8 +472,13 @@ Deno.serve(async (req) => {
   const subject = clean(body.subject, 160);
   const standard = clean(body.standard, 80);
   const action = clean(body.action, 40);
+  const lang = cleanLang(body.lang);
+  const langInstruction = `Write in ${LANG_LABELS[lang]}.`;
+  const chapter = clean(body.chapter, 120);
+  const scopeLabel = chapter ? `chapter "${chapter}" of "${bookTitle}"` : `the book "${bookTitle}"`;
   const question = clean(body.question, 1500);
-  const isBankAction = action === "question_bank" || action === "past_papers";
+  const isBankAction =
+    action === "question_bank" || action === "past_papers" || action === "revision_notes";
   if (!isBankAction && !question) return json({ error: "Question is empty" }, 400);
 
   const ip = clientIp(req);
@@ -462,10 +519,10 @@ Deno.serve(async (req) => {
   // Shared question bank: return the saved bank, or write it once with Gemini.
   if (action === "question_bank") {
     if (!bookTitle) return json({ error: "Book title is missing" }, 400);
-    const key = bankKey(standard, subject, bookTitle);
+    const key = bankKey(standard, subject, bookTitle, "", lang, chapter);
     if (!regenerate) {
       const saved = await loadBank(cfg, key);
-      if (saved) return json({ bank: saved, cached: true, bookKey: key });
+      if (saved) return json({ bank: saved, cached: true, bookKey: key, lang, chapter });
     }
 
     const bankApiKey = Deno.env.get("GEMINI_API_KEY");
@@ -475,19 +532,20 @@ Deno.serve(async (req) => {
     }
     const bankPrompt = [
       "You are Click Book AI, an Indian school and college exam helper.",
-      `Create an exam-focused Important Questions bank for the book \"${bookTitle}\" (subject: ${subject || "general"}) for ${standard || "school"}.`,
+      `Create an exam-focused Important Questions bank for ${scopeLabel} (subject: ${subject || "general"}) for ${standard || "school"}.`,
       "Use your general knowledge of this syllabus and common board-exam question patterns (CBSE, state boards, NCERT, university exams).",
       "Write your OWN original questions and model answers. Do not copy questions or answers word for word from any textbook, guide or website.",
       "Return ONLY valid JSON in this shape: {\"questions\":[{\"question\":\"...\",\"answer\":\"...\",\"marks\":\"2\",\"importance\":\"Very important\"}]}",
       "Rules: 15 to 20 questions, from 1-mark short questions to 5-mark long questions. Order them from most important to least important.",
       "Set importance to \"Very important\", \"Important\" or \"Practice\". Keep each answer clear, correct and exam-ready, with steps or formulas where needed.",
-      "Use simple English and plain-text math only. No HTML and no tables.",
+      langInstruction,
+      "Use plain-text math only. No HTML and no tables.",
     ].join(" ");
     try {
       const raw = await callGemini(
         bankApiKey,
         bankPrompt,
-        [{ role: "user", text: `Build the Important Questions bank for ${bookTitle}.` }],
+        [{ role: "user", text: `Build the Important Questions bank for ${scopeLabel}.` }],
         { maxOutputTokens: 4096, temperature: 0.35, responseMimeType: "application/json" }
       );
       const bank = raw ? cleanBank(parseJsonLoose(raw)) : null;
@@ -495,17 +553,59 @@ Deno.serve(async (req) => {
         return json({ error: "Could not create the question bank. Please try again in a minute." }, 503);
       }
       await saveBank(cfg, key, bookTitle, subject, standard, bank);
-      return json({ bank, cached: false, bookKey: key });
+      return json({ bank, cached: false, bookKey: key, lang, chapter });
     } catch (error) {
       console.error("question bank failed", String(error));
       return json({ error: "AI is busy. Please try again in a minute." }, 503);
     }
   }
 
+  // Shared 1-page Quick Revision Sheet (concept notes, formulas, mistakes & memory tips).
+  if (action === "revision_notes") {
+    if (!bookTitle) return json({ error: "Book title is missing" }, 400);
+    const key = bankKey(standard, subject, bookTitle, "rev", lang, chapter);
+    if (!regenerate) {
+      const saved = await loadBank(cfg, key);
+      if (saved) return json({ sheet: saved, cached: true, bookKey: key, lang, chapter });
+    }
+    const revApiKey = Deno.env.get("GEMINI_API_KEY");
+    if (!revApiKey) {
+      console.error("GEMINI_API_KEY is not set");
+      return json({ error: "The AI helper is not set up yet. Please try again later." }, 503);
+    }
+    const revPrompt = [
+      "You are Click Book AI, an Indian school and college exam tutor.",
+      `Create a crisp 1-page Quick Revision Sheet for ${scopeLabel} (subject: ${subject || "general"}) for ${standard || "school"}.`,
+      "Write ONLY original study notes from general syllabus knowledge. Never claim to quote a book.",
+      "Return ONLY valid JSON: {\"title\":\"...\",\"summary\":\"...\",\"keyDefinitions\":[\"...\"],\"formulas\":[\"...\"],\"commonMistakes\":[\"...\"],\"memoryTips\":[\"...\"]}",
+      "Keep summary 2-4 concise sentences. Include 4-8 key definitions, up to 8 key formulas/rules (empty array if not applicable), 3-5 common exam mistakes, and 3-5 memory tips.",
+      langInstruction,
+      "Use plain-text math only. No HTML and no tables.",
+    ].join(" ");
+    try {
+      const raw = await callGemini(
+        revApiKey,
+        revPrompt,
+        [{ role: "user", text: `Create a 1-page revision sheet for ${scopeLabel}.` }],
+        { maxOutputTokens: 2048, temperature: 0.35, responseMimeType: "application/json" }
+      );
+      const sheet = raw ? cleanRevisionSheet(parseJsonLoose(raw), bookTitle, chapter) : null;
+      if (!sheet) {
+        return json({ error: "Could not create the revision sheet. Please try again in a minute." }, 503);
+      }
+      await saveBank(cfg, key, bookTitle, subject, standard, sheet);
+      return json({ sheet, cached: false, bookKey: key, lang, chapter });
+    } catch (error) {
+      console.error("revision notes failed", String(error));
+      return json({ error: "AI is busy. Please try again in a minute." }, 503);
+    }
+  }
+
   // Shared past papers & AI sample paper: verified official links + one cached exam-pattern paper.
+  // Resilient: if Gemini hits a transient 503, still return HTTP 200 with officialLinks + aiError.
   if (action === "past_papers") {
     if (!bookTitle) return json({ error: "Book title is missing" }, 400);
-    const key = bankKey(standard, subject, bookTitle, "papers");
+    const key = bankKey(standard, subject, bookTitle, "papers", lang, chapter);
     const officialLinks = officialPapersForStandard(standard);
     if (!regenerate) {
       const saved = await loadBank(cfg, key);
@@ -515,6 +615,8 @@ Deno.serve(async (req) => {
           officialLinks,
           cached: true,
           bookKey: key,
+          lang,
+          chapter,
         });
       }
     }
@@ -522,42 +624,58 @@ Deno.serve(async (req) => {
     const paperApiKey = Deno.env.get("GEMINI_API_KEY");
     if (!paperApiKey) {
       console.error("GEMINI_API_KEY is not set");
-      return json({ error: "The AI helper is not set up yet. Please try again later." }, 503);
+      return json({
+        paper: null,
+        officialLinks,
+        cached: false,
+        aiError: "The AI sample paper helper is not set up yet — verified official links are shown above.",
+      });
     }
     const paperPrompt = [
       "You are Click Book AI, an Indian school and college exam paper setter.",
-      `Write ONE original practice sample question paper in exam pattern for \"${bookTitle}\" (subject: ${subject || "general"}) for ${standard || "school"}.`,
+      `Write ONE original practice sample question paper in exam pattern for ${scopeLabel} (subject: ${subject || "general"}) for ${standard || "school"}.`,
       "Write ONLY original questions and model answers. NEVER copy or claim to be an official past board question paper.",
       "Return ONLY valid JSON in this exact shape: {\"title\":\"...\",\"duration\":\"3 hours\",\"totalMarks\":\"80 marks\",\"sections\":[{\"name\":\"Section A\",\"instructions\":\"Short objective questions\",\"questions\":[{\"question\":\"...\",\"answer\":\"...\",\"marks\":\"1\",\"importance\":\"Practice\"}]}]}",
       "Include 3 sections: Section A (4 short 1-mark questions), Section B (3 questions of 2-3 marks), Section C (2 long questions of 4-5 marks). Keep answers accurate, concise, plain-text math only, no HTML, no tables.",
+      langInstruction,
     ].join(" ");
     try {
       const raw = await callGemini(
         paperApiKey,
         paperPrompt,
-        [{ role: "user", text: `Create a practice sample paper for ${bookTitle}.` }],
+        [{ role: "user", text: `Create a practice sample paper for ${scopeLabel}.` }],
         { maxOutputTokens: 4096, temperature: 0.4, responseMimeType: "application/json" }
       );
       const paper = raw ? cleanSamplePaper(parseJsonLoose(raw), bookTitle, standard) : null;
       if (!paper) {
-        return json({ error: "Could not create the sample paper. Please try again in a minute." }, 503);
+        return json({
+          paper: null,
+          officialLinks,
+          cached: false,
+          aiError: "Could not generate the AI sample paper right now — verified official links are shown above. Try again in a minute.",
+        });
       }
       await saveBank(cfg, key, bookTitle, subject, standard, paper);
-      return json({ paper, officialLinks, cached: false, bookKey: key });
+      return json({ paper, officialLinks, cached: false, bookKey: key, lang, chapter });
     } catch (error) {
       console.error("past papers failed", String(error));
-      return json({ error: "AI is busy. Please try again in a minute." }, 503);
+      return json({
+        paper: null,
+        officialLinks,
+        cached: false,
+        aiError: "AI is busy right now — verified official links are shown above. Try again in a minute.",
+      });
     }
   }
 
   const systemPrompt = [
     "You are Click Book AI, a friendly, concise Indian school & college tutor.",
-    `The student is studying \"${bookTitle}\" (${subject}) for ${standard}.`,
+    `The student is studying ${scopeLabel} (${subject}) for ${standard}.`,
     "You do NOT have the text of the book. You only know the title, subject and standard.",
     "Never claim to quote the book or to see its pages. If the student asks about a page, exercise or figure, say that you cannot see the book and help with the topic instead.",
     "Give clear, accurate, syllabus-aligned explanations, formulas, or practice questions.",
     "Keep answers structured and easy to read on mobile.",
-    "Use simple English unless the student asks for Hinglish or another language.",
+    langInstruction,
     "You may use **bold** for key words. Do not use HTML or tables.",
     "If you are not sure about a fact, say that clearly.",
   ].join(" ");

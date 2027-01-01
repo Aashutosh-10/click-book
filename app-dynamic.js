@@ -641,10 +641,33 @@
     }
   }
 
-  /* ---------- Command Palette (Ctrl+K / Cmd+K + Arrow/Enter nav) ---------- */
+  /* ---------- Command Palette (Ctrl+K / Cmd+K + Arrow/Enter nav + Question Bank search) ---------- */
   let cmdLastFocus = null;
   let cmdItems = [];
   let cmdActiveIndex = 0;
+  let cachedBankRows = null;
+  let bankSearchLoading = false;
+
+  async function ensureBankIndexLoaded() {
+    if (cachedBankRows !== null || bankSearchLoading) return;
+    const db = api.getDb();
+    if (!db) return;
+    bankSearchLoading = true;
+    try {
+      const { data, error } = await db
+        .from("question_banks")
+        .select("book_key, book_title, subject, standard, bank")
+        .limit(80);
+      cachedBankRows = !error && Array.isArray(data) ? data : [];
+    } catch {
+      cachedBankRows = [];
+    } finally {
+      bankSearchLoading = false;
+      if (cmdPalette && !cmdPalette.classList.contains("hidden") && cmdInput && cmdInput.value.trim().length >= 2) {
+        renderCmdResults(cmdInput.value);
+      }
+    }
+  }
 
   function updateCmdActive() {
     if (!cmdResults) return;
@@ -686,6 +709,40 @@
         });
       }
     });
+
+    if (q.length >= 2 && Array.isArray(cachedBankRows)) {
+      let qMatches = 0;
+      for (const row of cachedBankRows) {
+        if (qMatches >= 6) break;
+        const b = row && row.bank;
+        if (!b || typeof b !== "object") continue;
+        const pool = Array.isArray(b.questions)
+          ? b.questions
+          : Array.isArray(b.sections)
+            ? b.sections.flatMap((s) => (s && Array.isArray(s.questions) ? s.questions : []))
+            : [];
+        for (const item of pool) {
+          if (qMatches >= 6) break;
+          const qText = String(item && item.question ? item.question : "");
+          if (qText && qText.toLowerCase().includes(q)) {
+            qMatches += 1;
+            const label = qText.length > 72 ? `${qText.slice(0, 72)}…` : qText;
+            const meta = [row.book_title, row.standard].filter(Boolean).join(" · ");
+            const isPaper = String(row.book_key || "").startsWith("papers|");
+            items.push({
+              title: `❓ ${label}`,
+              meta: meta || "Q&A bank",
+              run: () =>
+                api.openAiDrawer(
+                  row.book_title || "Study book",
+                  [row.standard, row.subject].filter(Boolean).join(" · "),
+                  { autoAction: isPaper ? "past_papers" : "question_bank" }
+                ),
+            });
+          }
+        }
+      }
+    }
 
     const actions = [
       { title: "🎨 Switch mode: Classic", meta: "Broadsheet", run: () => api.setTheme("classic") },
@@ -736,6 +793,7 @@
       renderCmdResults("");
       setTimeout(() => cmdInput.focus(), 30);
     }
+    ensureBankIndexLoaded();
   }
 
   function closeCmdPalette() {

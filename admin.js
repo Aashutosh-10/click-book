@@ -374,6 +374,12 @@ function renderAdminBooks() {
     textWrap.append(el("strong", "", book.title || "Untitled"));
     const metaParts = [book.standard];
     if (book.note) metaParts.push(book.note);
+    if (book.page_count) metaParts.push(`${book.page_count}p`);
+    if (book.file_size_bytes) metaParts.push(formatBytes(book.file_size_bytes));
+    if (Array.isArray(book.chapters) && book.chapters.length) {
+      metaParts.push(`${book.chapters.length} ch`);
+    }
+    if (book.has_text_layer === false) metaParts.push("Scanned PDF");
     if (book.source_name) metaParts.push(book.source_name);
     if (book.license_note) metaParts.push(book.license_note);
     textWrap.append(el("span", "", metaParts.filter(Boolean).join(" · ")));
@@ -387,6 +393,13 @@ function renderAdminBooks() {
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       row.append(link);
+    }
+
+    if (fileHref && /\.pdf(?:[?#]|$)/i.test(fileHref)) {
+      const scanBtn = el("button", "link-button", "Scan TOC");
+      scanBtn.type = "button";
+      scanBtn.dataset.scanPdf = String(book.id || "");
+      row.append(scanBtn);
     }
 
     const editBtn = el("button", "link-button", "Edit");
@@ -403,12 +416,22 @@ function renderAdminBooks() {
 }
 
 async function loadBooks() {
-  const { data, error } = await db
+  let { data, error } = await db
     .from("books")
     .select(
-      "id, title, standard, note, cover_color, file_url, cover_url, tags, source_name, source_url, license_note"
+      "id, title, standard, note, cover_color, file_url, cover_url, tags, source_name, source_url, license_note, page_count, file_size_bytes, has_text_layer, chapters"
     )
     .order("created_at", { ascending: false });
+
+  if (error) {
+    /* Fallback for databases where PDF metadata/chapter columns have not been added yet. */
+    ({ data, error } = await db
+      .from("books")
+      .select(
+        "id, title, standard, note, cover_color, file_url, cover_url, tags, source_name, source_url, license_note"
+      )
+      .order("created_at", { ascending: false }));
+  }
 
   if (error) {
     /* Fallback for databases where source/license columns have not been added yet. */
@@ -1360,38 +1383,107 @@ if (bookFileInput) {
   bookFileInput.addEventListener("change", updateFileSizeWarning);
 }
 
-/* Page 1 of a PDF becomes a small WebP cover: max width 300px, quality 0.7. */
-async function makePdfCoverBlob(file) {
+/* Extract PDF TOC (bookmarks/outline), page count, text-layer check, and optional WebP cover. */
+async function extractPdfChapters(pdf) {
+  const chapters = [];
+  const outline = await pdf.getOutline().catch(() => null);
+  if (!Array.isArray(outline) || !outline.length) return chapters;
+
+  const walk = async (items, depth) => {
+    for (const item of items) {
+      if (chapters.length >= 40) return;
+      const title = String(item && item.title ? item.title : "").replace(/\s+/g, " ").trim().slice(0, 120);
+      let pageNum = 1;
+      try {
+        let dest = item.dest;
+        if (typeof dest === "string") dest = await pdf.getDestination(dest);
+        if (Array.isArray(dest) && dest[0]) {
+          const idx = await pdf.getPageIndex(dest[0]);
+          if (Number.isFinite(idx) && idx >= 0) pageNum = idx + 1;
+        }
+      } catch {
+        pageNum = 0;
+      }
+      if (title && pageNum >= 1) {
+        chapters.push({
+          title: depth > 0 ? `${"  ".repeat(Math.min(depth, 2))}${title}` : title,
+          page: pageNum,
+        });
+      }
+      if (Array.isArray(item.items) && item.items.length && depth < 1) {
+        await walk(item.items, depth + 1);
+      }
+    }
+  };
+  await walk(outline, 0);
+  return chapters;
+}
+
+async function inspectPdfData(arrayBuffer, fileSizeBytes, makeCover) {
   if (!window.pdfjsLib || typeof window.pdfjsLib.getDocument !== "function") {
     throw new Error("The PDF tool did not load. Check your internet connection.");
   }
-  const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
   try {
-    const page = await pdf.getPage(1);
-    const base = page.getViewport({ scale: 1 });
-    const scale = Math.min(1, COVER_MAX_WIDTH / base.width);
-    const viewport = page.getViewport({ scale });
-
-    /* The canvas stays off-screen. It is never added to the page. */
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(viewport.width));
-    canvas.height = Math.max(1, Math.round(viewport.height));
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("The browser could not draw the cover.");
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: context, viewport }).promise;
-
-    const blob = await new Promise((resolve) =>
-      canvas.toBlob(resolve, "image/webp", COVER_QUALITY)
-    );
-    if (!blob || blob.type !== "image/webp") {
-      throw new Error("This browser cannot make WebP images.");
+    const pageCount = Number(pdf.numPages) || null;
+    let hasTextLayer = false;
+    const samplePages = Math.min(3, pdf.numPages || 0);
+    for (let p = 1; p <= samplePages; p += 1) {
+      try {
+        const pg = await pdf.getPage(p);
+        const txt = await pg.getTextContent();
+        const chars = (txt.items || []).reduce((sum, it) => sum + String(it.str || "").trim().length, 0);
+        if (chars >= 20) {
+          hasTextLayer = true;
+          break;
+        }
+      } catch {
+        /* ignore single page read failure */
+      }
     }
-    return blob;
+    const chapters = await extractPdfChapters(pdf);
+
+    let coverBlob = null;
+    if (makeCover) {
+      const page = await pdf.getPage(1);
+      const base = page.getViewport({ scale: 1 });
+      const scale = Math.min(1, COVER_MAX_WIDTH / base.width);
+      const viewport = page.getViewport({ scale });
+
+      /* The canvas stays off-screen. It is never added to the page. */
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(viewport.width));
+      canvas.height = Math.max(1, Math.round(viewport.height));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("The browser could not draw the cover.");
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: context, viewport }).promise;
+
+      const blob = await new Promise((resolve) =>
+        canvas.toBlob(resolve, "image/webp", COVER_QUALITY)
+      );
+      if (blob && blob.type === "image/webp") coverBlob = blob;
+    }
+
+    return {
+      coverBlob,
+      meta: {
+        page_count: pageCount,
+        file_size_bytes: fileSizeBytes || null,
+        has_text_layer: hasTextLayer,
+        chapters,
+      },
+    };
   } finally {
     pdf.destroy();
   }
+}
+
+async function makePdfCoverBlob(file) {
+  const result = await inspectPdfData(await file.arrayBuffer(), file.size, true);
+  if (!result.coverBlob) throw new Error("This browser cannot make WebP images.");
+  return result.coverBlob;
 }
 
 /* Make searchable topic tags from the book title with the study-tutor function. */
@@ -1450,6 +1542,7 @@ async function uploadOneBook({
 }) {
   let fileUrl = null;
   let coverUrl = null;
+  let pdfMeta = null;
   const uploadedRefs = [];
 
   if (file) {
@@ -1471,14 +1564,23 @@ async function uploadOneBook({
     const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
     const uploadType = isPdf ? "application/pdf" : "application/epub+zip";
 
-    /* Make the cover from page 1. If it fails, the book still goes up. */
+    /* Make the cover from page 1 and extract PDF chapters/page count. */
     let coverBlob = null;
     if (isPdf) {
       try {
-        coverBlob = await makePdfCoverBlob(file);
+        const inspected = await inspectPdfData(await file.arrayBuffer(), file.size, true);
+        coverBlob = inspected.coverBlob;
+        pdfMeta = inspected.meta;
+        if (pdfMeta.has_text_layer === false && fileSizeWarning) {
+          fileSizeWarning.hidden = false;
+          fileSizeWarning.textContent =
+            `Heads up: "${title}" looks like a scanned-image PDF (no selectable text found on the first 3 pages). It was uploaded normally, though students cannot copy/search text inside it.`;
+        }
       } catch (error) {
-        console.warn("Cover image skipped:", error);
+        console.warn("PDF cover/TOC inspection skipped:", error);
       }
+    } else {
+      pdfMeta = { file_size_bytes: file.size || null };
     }
 
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
@@ -1519,9 +1621,18 @@ async function uploadOneBook({
     source_name: sourceName || null,
     source_url: sourceUrl || null,
     license_note: licenseNote || null,
+    ...(pdfMeta || {}),
   };
 
   let { error } = await db.from("books").insert(payload);
+  /* Graceful fallback if DB hasn't run PDF metadata/chapters migration yet. */
+  if (error && /page_count|file_size_bytes|has_text_layer|chapters/i.test(error.message || "")) {
+    delete payload.page_count;
+    delete payload.file_size_bytes;
+    delete payload.has_text_layer;
+    delete payload.chapters;
+    ({ error } = await db.from("books").insert(payload));
+  }
   /* Graceful fallback if DB hasn't run the source/license column migration yet. */
   if (error && /source_name|source_url|license_note/i.test(error.message || "")) {
     delete payload.source_name;
@@ -1860,6 +1971,43 @@ bookAdminList.addEventListener("click", (event) => {
   editBookInline(editButton.dataset.edit);
 });
 
+bookAdminList.addEventListener("click", async (event) => {
+  const scanBtn = event.target.closest("[data-scan-pdf]");
+  if (!scanBtn) return;
+  const book = adminBooks.find((item) => item.id === scanBtn.dataset.scanPdf);
+  if (!book || !book.file_url) return;
+  const href = safeBookUrl(book.file_url);
+  if (!href) return;
+
+  scanBtn.disabled = true;
+  scanBtn.textContent = "Scanning…";
+  bookError.textContent = "";
+  try {
+    const res = await fetch(href);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = await res.arrayBuffer();
+    const { meta } = await inspectPdfData(buf, buf.byteLength, false);
+    const { error } = await db.from("books").update(meta).eq("id", book.id);
+    if (error) {
+      throw new Error(
+        /page_count|chapters/i.test(error.message || "")
+          ? "Run sql/books_chapters_meta.sql in Supabase SQL Editor first."
+          : error.message
+      );
+    }
+    Object.assign(book, meta);
+    renderAdminBooks();
+    bookError.textContent =
+      `Scanned "${book.title}": ${meta.page_count || "?"} pages, ${formatBytes(meta.file_size_bytes || 0)}, ` +
+      `${meta.chapters.length} chapter bookmark${meta.chapters.length === 1 ? "" : "s"}` +
+      (meta.has_text_layer ? " (selectable text)." : " (looks like a scanned-image PDF).");
+  } catch (err) {
+    scanBtn.disabled = false;
+    scanBtn.textContent = "Scan TOC";
+    bookError.textContent = `Could not scan PDF: ${err.message}`;
+  }
+});
+
 function editLinkInline(linkId) {
   const link = adminLinks.find((item) => item.id === linkId);
   if (!link) return;
@@ -2068,6 +2216,13 @@ function adminBankKey(standard, subject, title, prefix = "") {
   return (prefix ? `${prefix}|${core}` : core).slice(0, 300);
 }
 
+function bankRowKind(key) {
+  const k = String(key || "");
+  if (k.startsWith("papers|")) return "paper";
+  if (k.startsWith("rev|")) return "rev";
+  return "bank";
+}
+
 function countBankQuestions(row) {
   const b = row && row.bank;
   if (!b || typeof b !== "object") return 0;
@@ -2078,6 +2233,7 @@ function countBankQuestions(row) {
       0
     );
   }
+  if (Array.isArray(b.keyDefinitions)) return b.keyDefinitions.length;
   return 0;
 }
 
@@ -2092,9 +2248,10 @@ function renderAdminBanks() {
   const query = (adminBanksSearch ? adminBanksSearch.value : "").trim().toLowerCase();
   const typeFilter = adminBanksType ? adminBanksType.value : "";
   const rows = adminBanks.filter((row) => {
-    const isPaper = String(row.book_key || "").startsWith("papers|");
-    if (typeFilter === "paper" && !isPaper) return false;
-    if (typeFilter === "bank" && isPaper) return false;
+    const kind = bankRowKind(row.book_key);
+    if (typeFilter === "paper" && kind !== "paper") return false;
+    if (typeFilter === "rev" && kind !== "rev") return false;
+    if (typeFilter === "bank" && kind !== "bank") return false;
     if (!query) return true;
     return [row.book_title, row.standard, row.subject, row.book_key].some((v) =>
       String(v || "").toLowerCase().includes(query)
@@ -2107,14 +2264,15 @@ function renderAdminBanks() {
   }
 
   const nodes = rows.map((row) => {
-    const isPaper = String(row.book_key || "").startsWith("papers|");
+    const kind = bankRowKind(row.book_key);
     const wrap = el("div", "book-admin-row");
-    wrap.append(el("span", "link-type", isPaper ? "Paper" : "Bank"));
+    wrap.append(el("span", "link-type", kind === "paper" ? "Paper" : kind === "rev" ? "Rev" : "Bank"));
 
     const textWrap = el("div", "book-admin-text");
     textWrap.append(el("strong", "", row.book_title || "Untitled"));
     const qCount = countBankQuestions(row);
-    const meta = [row.standard, row.subject, `${qCount} Q${qCount === 1 ? "" : "s"}`]
+    const unitLabel = kind === "rev" ? `${qCount} def${qCount === 1 ? "" : "s"}` : `${qCount} Q${qCount === 1 ? "" : "s"}`;
+    const meta = [row.standard, row.subject, unitLabel]
       .filter(Boolean)
       .join(" · ");
     textWrap.append(el("span", "", meta));
@@ -2216,9 +2374,9 @@ if (bankAdminList) {
       const key = regenBtn.dataset.regenBank;
       const row = adminBanks.find((item) => item.book_key === key);
       if (!row) return;
-      const isPaper = String(key).startsWith("papers|");
+      const kind = bankRowKind(key);
       const ok = window.confirm(
-        `Regenerate "${row.book_title}" (${row.standard}) with Gemini? This replaces the saved ${isPaper ? "sample paper" : "question bank"}.`
+        `Regenerate "${row.book_title}" (${row.standard}) with Gemini? This replaces the saved ${kind === "paper" ? "sample paper" : kind === "rev" ? "revision sheet" : "question bank"}.`
       );
       if (!ok) return;
       regenBtn.disabled = true;
@@ -2226,7 +2384,7 @@ if (bankAdminList) {
       try {
         const { data, error } = await db.functions.invoke("study-tutor", {
           body: {
-            action: isPaper ? "past_papers" : "question_bank",
+            action: kind === "paper" ? "past_papers" : kind === "rev" ? "revision_notes" : "question_bank",
             bookTitle: row.book_title,
             subject: row.subject || "",
             standard: row.standard || "",

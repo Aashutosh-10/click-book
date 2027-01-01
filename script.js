@@ -498,6 +498,24 @@ function renderBooks(books, noteText) {
 
     card.append(cover, heading, note);
 
+    /* Optional PDF metadata strip (page count, file size, chapter count, scanned notice). */
+    const metaBadges = [];
+    if (book.page_count) metaBadges.push(`${book.page_count} pages`);
+    if (book.file_size_bytes) {
+      const mb = book.file_size_bytes / (1024 * 1024);
+      metaBadges.push(mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.max(1, Math.round(book.file_size_bytes / 1024))} KB`);
+    }
+    if (Array.isArray(book.chapters) && book.chapters.length) {
+      metaBadges.push(`${book.chapters.length} ch`);
+    }
+    if (book.has_text_layer === false) metaBadges.push("Scanned PDF");
+    if (metaBadges.length) {
+      const metaEl = document.createElement("p");
+      metaEl.className = "book-meta-line";
+      metaEl.textContent = metaBadges.join(" · ");
+      card.append(metaEl);
+    }
+
     /* Optional permission/source badge (e.g. "Original Notes", "CC-BY 4.0", "OpenStax"). */
     const badgeParts = [book.source_name, book.license_note].filter(Boolean);
     if (badgeParts.length) {
@@ -815,9 +833,18 @@ async function loadBooks() {
   let { data, error } = await db
     .from("books")
     .select(
-      "id, title, standard, note, cover_color, file_url, cover_url, tags, source_name, source_url, license_note"
+      "id, title, standard, note, cover_color, file_url, cover_url, tags, source_name, source_url, license_note, page_count, file_size_bytes, has_text_layer, chapters"
     )
     .order("created_at", { ascending: false });
+
+  if (error) {
+    ({ data, error } = await db
+      .from("books")
+      .select(
+        "id, title, standard, note, cover_color, file_url, cover_url, tags, source_name, source_url, license_note"
+      )
+      .order("created_at", { ascending: false }));
+  }
 
   /* Fallback if source/license columns haven't been added to the live database yet. */
   if (error) {
@@ -1294,8 +1321,86 @@ const readerEpubTitle = document.getElementById("reader-epub-title");
 const readerEpubMeta = document.getElementById("reader-epub-meta");
 const readerEpubDownload = document.getElementById("reader-epub-download");
 const readerClose = document.getElementById("close-reader");
+const readerTocToggle = document.getElementById("reader-toc-toggle");
+const readerTocPanel = document.getElementById("readerTocPanel");
 let readerLastFocus = null;
+let activeReaderBook = null;
+let activeReaderUrl = "";
 if (readerModal) readerModal.setAttribute("inert", "");
+
+function renderReaderToc(book, url) {
+  if (!readerTocPanel || !readerTocToggle) return;
+  const chapters = book && Array.isArray(book.chapters)
+    ? book.chapters.filter((ch) => ch && ch.title && Number(ch.page) >= 1)
+    : [];
+  if (!chapters.length) {
+    readerTocToggle.hidden = true;
+    readerTocToggle.setAttribute("aria-expanded", "false");
+    readerTocPanel.hidden = true;
+    readerTocPanel.replaceChildren();
+    return;
+  }
+  readerTocToggle.hidden = false;
+  readerTocToggle.setAttribute("aria-expanded", "false");
+  readerTocToggle.textContent = `📑 Chapters (${chapters.length})`;
+  readerTocPanel.hidden = true;
+
+  const heading = document.createElement("div");
+  heading.className = "reader-toc-head";
+  heading.textContent = "Jump to chapter";
+  const items = chapters.map((ch) => {
+    const row = document.createElement("div");
+    row.className = "reader-toc-row";
+    const jumpBtn = document.createElement("button");
+    jumpBtn.type = "button";
+    jumpBtn.className = "reader-toc-jump";
+    jumpBtn.textContent = `${ch.title}`;
+    const pg = document.createElement("small");
+    pg.textContent = `p. ${ch.page}`;
+    jumpBtn.append(pg);
+    jumpBtn.addEventListener("click", () => {
+      if (readerIframe && url) {
+        readerIframe.src = `${url}#page=${Number(ch.page)}`;
+      }
+      if (window.innerWidth <= 760) {
+        readerTocPanel.hidden = true;
+        readerTocToggle.setAttribute("aria-expanded", "false");
+      }
+    });
+
+    const aiBtn = document.createElement("button");
+    aiBtn.type = "button";
+    aiBtn.className = "reader-toc-ai";
+    aiBtn.title = `Ask AI about ${ch.title}`;
+    aiBtn.textContent = "✨";
+    aiBtn.addEventListener("click", () => {
+      const meta = [book.standard, book.note].filter(Boolean).join(" · ");
+      openAiDrawer(book.title, meta, { chapter: String(ch.title).trim(), autoAction: "question_bank" });
+    });
+
+    row.append(jumpBtn, aiBtn);
+    return row;
+  });
+
+  readerTocPanel.replaceChildren(heading, ...items);
+}
+
+if (readerTocToggle && readerTocPanel) {
+  readerTocToggle.addEventListener("click", () => {
+    const show = readerTocPanel.hidden;
+    readerTocPanel.hidden = !show;
+    readerTocToggle.setAttribute("aria-expanded", String(show));
+  });
+}
+
+document.querySelectorAll("[data-reader-ai]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (!activeReaderBook) return;
+    const action = btn.dataset.readerAi;
+    const meta = [activeReaderBook.standard, activeReaderBook.note].filter(Boolean).join(" · ");
+    openAiDrawer(activeReaderBook.title, meta, { autoAction: action });
+  });
+});
 
 function openBookReader(book, opener) {
   if (!readerModal || !book) return;
@@ -1304,6 +1409,8 @@ function openBookReader(book, opener) {
     if (shelfNote) shelfNote.textContent = "This book link is not from an approved source.";
     return;
   }
+  activeReaderBook = book;
+  activeReaderUrl = url;
   const isEpub = /\.epub(?:[?#]|$)/i.test(url);
   readerLastFocus = opener || document.activeElement;
   readerTitle.textContent = `${book.title} (${book.standard})`;
@@ -1317,6 +1424,8 @@ function openBookReader(book, opener) {
       readerIframe.hidden = true;
     }
     if (readerFallbackBar) readerFallbackBar.hidden = true;
+    if (readerTocToggle) readerTocToggle.hidden = true;
+    if (readerTocPanel) readerTocPanel.hidden = true;
     if (readerEpubView) readerEpubView.hidden = false;
     if (readerEpubTitle) readerEpubTitle.textContent = book.title;
     if (readerEpubMeta) {
@@ -1325,6 +1434,7 @@ function openBookReader(book, opener) {
     }
     if (readerEpubDownload) readerEpubDownload.href = url;
   } else {
+    renderReaderToc(book, url);
     if (readerEpubView) readerEpubView.hidden = true;
     if (readerFallbackBar) readerFallbackBar.hidden = false;
     if (readerIframe) {
@@ -1375,11 +1485,53 @@ const aiChatFeed = document.getElementById("ai-chat-feed");
 const aiChatForm = document.getElementById("ai-chat-form");
 const aiUserInput = document.getElementById("ai-user-input");
 const aiClose = document.getElementById("close-ai-drawer");
+const aiLangSelect = document.getElementById("aiLangSelect");
+const aiChapterPill = document.getElementById("aiChapterPill");
+const aiChapterText = document.getElementById("aiChapterText");
+const aiChapterClear = document.getElementById("aiChapterClear");
+const aiMissedChip = document.getElementById("aiMissedChip");
+const printSheetMount = document.getElementById("printSheetMount");
+const AI_LANG_KEY = "clickbook-ai-lang";
+const MISSED_QS_KEY = "clickbook-missed-questions";
 let aiBusy = false;
 let aiLastFocus = null;
+let aiLang = "en";
+let aiChapter = "";
 let aiBook = { title: "", meta: "", standard: "", subject: "" };
 if (aiDrawer) aiDrawer.setAttribute("inert", "");
 let aiHistory = [];
+
+try {
+  const savedLang = localStorage.getItem(AI_LANG_KEY);
+  if (savedLang && ["en", "hinglish", "hi", "mr"].includes(savedLang)) aiLang = savedLang;
+} catch {
+  /* ignore */
+}
+if (aiLangSelect) {
+  aiLangSelect.value = aiLang;
+  aiLangSelect.addEventListener("change", () => {
+    aiLang = aiLangSelect.value || "en";
+    try { localStorage.setItem(AI_LANG_KEY, aiLang); } catch { /* ignore */ }
+  });
+}
+
+function updateChapterPill() {
+  if (!aiChapterPill || !aiChapterText) return;
+  if (aiChapter) {
+    aiChapterText.textContent = `Ch: ${aiChapter}`;
+    aiChapterPill.hidden = false;
+  } else {
+    aiChapterText.textContent = "";
+    aiChapterPill.hidden = true;
+  }
+}
+
+if (aiChapterClear) {
+  aiChapterClear.addEventListener("click", () => {
+    aiChapter = "";
+    updateChapterPill();
+  });
+}
 
 function makeAskAiButton() {
   const btn = document.createElement("button");
@@ -1458,7 +1610,7 @@ function addAiMessage(role, text, extraClass) {
   return msg;
 }
 
-function openAiDrawer(bookTitle, bookMeta) {
+function openAiDrawer(bookTitle, bookMeta, opts = {}) {
   if (!aiDrawer) return;
   const meta = bookMeta || "Click Book shelf";
   /* Parse lines like "Standard 10 · Algebra and geometry". */
@@ -1469,11 +1621,15 @@ function openAiDrawer(bookTitle, bookMeta) {
     standard: match ? match[1] : "",
     subject: match && match[2] ? match[2] : "",
   };
+  aiChapter = opts && opts.chapter ? String(opts.chapter).trim().slice(0, 120) : "";
+  updateChapterPill();
+  updateMissedChip();
   aiBookTitle.textContent = aiBook.title;
   aiBookMeta.textContent = aiBook.meta;
   aiHistory = [];
   aiChatFeed.innerHTML = "";
-  addAiMessage("bot", `Hi! I am Click Book AI. Ask me a question about the subject of “${aiBook.title}” (${aiBook.meta}). I do not have the book text, so I answer from general knowledge.`);
+  const introScope = aiChapter ? `chapter “${aiChapter}” of “${aiBook.title}”` : `the subject of “${aiBook.title}”`;
+  addAiMessage("bot", `Hi! I am Click Book AI. Ask me a question about ${introScope} (${aiBook.meta}). I do not have the book text, so I answer from general knowledge.`);
   aiLastFocus = document.activeElement;
   aiDrawer.classList.remove("hidden");
   aiDrawer.removeAttribute("inert");
@@ -1483,9 +1639,12 @@ function openAiDrawer(bookTitle, bookMeta) {
     aiBackdrop.setAttribute("aria-hidden", "false");
   }
   document.body.classList.add("ai-open");
-  document.body.classList.add("ai-open");
   setTimeout(() => aiUserInput && aiUserInput.focus(), 50);
   document.dispatchEvent(new CustomEvent("clickbook:action", { detail: { action: "ask_ai", title: aiBook.title } }));
+
+  if (opts && opts.autoAction === "question_bank") setTimeout(() => loadQuestionBank(), 80);
+  else if (opts && opts.autoAction === "revision_notes") setTimeout(() => loadRevisionSheet(), 80);
+  else if (opts && opts.autoAction === "past_papers") setTimeout(() => loadPastPapers(), 80);
 }
 
 function closeAiDrawer() {
@@ -1543,6 +1702,8 @@ async function sendAiQuestion(question) {
         bookTitle: aiBook.title,
         subject: aiBook.subject,
         standard: aiBook.standard || aiBook.meta,
+        lang: aiLang,
+        chapter: aiChapter,
         question: text,
         history: aiHistory.slice(-6),
       },
@@ -1627,6 +1788,113 @@ function getQuizBestText() {
   return `Best: ${entry.best}/${entry.total}`;
 }
 
+/* ---------- "Needs Revision" missed-question queue (localStorage) ---------- */
+function readMissedQuestions() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(MISSED_QS_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeMissedQuestions(list) {
+  try {
+    localStorage.setItem(MISSED_QS_KEY, JSON.stringify(list.slice(0, 80)));
+  } catch {
+    /* ignore */
+  }
+  updateMissedChip();
+}
+
+function addMissedQuestion(item) {
+  if (!item || !item.question || !item.answer) return;
+  const qNorm = String(item.question).trim().toLowerCase();
+  const list = readMissedQuestions();
+  if (list.some((x) => String(x.question || "").trim().toLowerCase() === qNorm)) return;
+  list.unshift({
+    question: String(item.question).trim(),
+    answer: String(item.answer).trim(),
+    marks: String(item.marks || "").trim(),
+    importance: String(item.importance || "Practice").trim(),
+    bookTitle: aiBook.title || "",
+    standard: aiBook.standard || "",
+    savedAt: new Date().toISOString(),
+  });
+  writeMissedQuestions(list);
+}
+
+function removeMissedQuestion(questionText) {
+  const qNorm = String(questionText || "").trim().toLowerCase();
+  const list = readMissedQuestions().filter(
+    (x) => String(x.question || "").trim().toLowerCase() !== qNorm
+  );
+  writeMissedQuestions(list);
+}
+
+function updateMissedChip() {
+  if (!aiMissedChip) return;
+  const count = readMissedQuestions().length;
+  aiMissedChip.hidden = count === 0;
+  aiMissedChip.textContent = `🔁 Missed (${count})`;
+}
+
+/* ---------- Print / Save study sheet as PDF ---------- */
+function printStudyCard(cardEl, titleText) {
+  if (!cardEl || !printSheetMount) return;
+  const clone = cardEl.cloneNode(true);
+  /* Reveal all answers cleanly in printed study sheet */
+  clone.querySelectorAll(".qb-answer").forEach((ans) => { ans.hidden = false; });
+  clone.querySelectorAll(".qb-controls, .qb-toggle, .qb-related").forEach((el) => el.remove());
+  const header = document.createElement("div");
+  header.className = "print-sheet-header";
+  const h1 = document.createElement("h1");
+  h1.textContent = titleText || `${aiBook.title} — Study Sheet`;
+  const sub = document.createElement("p");
+  sub.textContent = [aiBook.title, aiBook.meta, aiChapter ? `Chapter: ${aiChapter}` : "", "Click Book (click-book.onrender.com)"].filter(Boolean).join(" · ");
+  header.append(h1, sub);
+  printSheetMount.replaceChildren(header, clone);
+  document.body.classList.add("is-printing-sheet");
+  const cleanup = () => {
+    document.body.classList.remove("is-printing-sheet");
+    printSheetMount.replaceChildren();
+    window.removeEventListener("afterprint", cleanup);
+  };
+  window.addEventListener("afterprint", cleanup);
+  window.print();
+}
+
+/* ---------- Related books in the same standard (internal cross-links) ---------- */
+function buildRelatedBooksStrip() {
+  const target = normalizeStandard(aiBook.standard);
+  if (!target || !allBooks.length) return null;
+  const related = allBooks
+    .filter((b) => normalizeStandard(b.standard) === target && b.title !== aiBook.title)
+    .slice(0, 3);
+  if (!related.length) return null;
+
+  const box = document.createElement("div");
+  box.className = "qb-related";
+  const label = document.createElement("p");
+  label.className = "qb-section-title";
+  label.textContent = `More for ${aiBook.standard}`;
+  const row = document.createElement("div");
+  row.className = "qb-controls";
+  related.forEach((b) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "qb-action-btn";
+    btn.textContent = `📖 ${b.title}`;
+    btn.addEventListener("click", () => {
+      const meta = [b.standard, b.note].filter(Boolean).join(" · ");
+      openAiDrawer(b.title, meta);
+    });
+    row.append(btn);
+  });
+  box.append(label, row);
+  return box;
+}
+
 function buildRevealQuestionItem(item, index) {
   const row = document.createElement("div");
   row.className = "qb-item";
@@ -1680,7 +1948,8 @@ function buildRevealQuestionItem(item, index) {
   return { row, answer, toggle };
 }
 
-function renderPracticeQuiz(questions, sourceLabel) {
+function renderPracticeQuiz(questions, sourceLabel, opts = {}) {
+  const isMissedMode = Boolean(opts && opts.missedMode);
   const pool = questions.filter((q) => q && q.question && q.answer);
   if (!pool.length) return;
   const shuffled = [...pool].sort(() => Math.random() - 0.5);
@@ -1697,24 +1966,39 @@ function renderPracticeQuiz(questions, sourceLabel) {
     head.className = "qb-head";
     const title = document.createElement("strong");
     title.textContent = idx < picked.length
-      ? `Practice Quiz · Q${idx + 1} of ${picked.length}`
+      ? `${isMissedMode ? "Missed Review" : "Practice Quiz"} · Q${idx + 1} of ${picked.length}`
       : `Quiz complete: ${score} / ${picked.length}`;
     head.append(title);
     card.append(head);
 
     if (idx >= picked.length) {
-      const saved = saveQuizScore(score, picked.length);
+      const saved = isMissedMode ? null : saveQuizScore(score, picked.length);
       const summary = document.createElement("p");
       summary.className = "qb-quiz-summary";
-      summary.textContent = `You scored ${score} out of ${picked.length} (${saved.best}/${saved.total} best saved on this device).`;
+      summary.textContent = isMissedMode
+        ? `Reviewed ${picked.length} missed question${picked.length === 1 ? "" : "s"} (${score} cleared!).`
+        : `You scored ${score} out of ${picked.length} (${saved.best}/${saved.total} best saved on this device).`;
       const actions = document.createElement("div");
       actions.className = "qb-controls";
-      const retry = document.createElement("button");
-      retry.type = "button";
-      retry.className = "qb-action-btn";
-      retry.textContent = "↻ Try another 5 Qs";
-      retry.addEventListener("click", () => renderPracticeQuiz(questions, sourceLabel));
-      actions.append(retry);
+      const remainingMissed = readMissedQuestions();
+      if (!isMissedMode) {
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "qb-action-btn";
+        retry.textContent = "↻ Try another 5 Qs";
+        retry.addEventListener("click", () => renderPracticeQuiz(questions, sourceLabel));
+        actions.append(retry);
+      }
+      if (remainingMissed.length) {
+        const missedBtn = document.createElement("button");
+        missedBtn.type = "button";
+        missedBtn.className = "qb-action-btn";
+        missedBtn.textContent = `🔁 Retry missed (${remainingMissed.length})`;
+        missedBtn.addEventListener("click", () =>
+          renderPracticeQuiz(remainingMissed, "Missed queue", { missedMode: true })
+        );
+        actions.append(missedBtn);
+      }
       const disc = document.createElement("p");
       disc.className = "qb-disclaimer";
       disc.textContent = "AI practice questions. Check answers with your textbook.";
@@ -1751,6 +2035,7 @@ function renderPracticeQuiz(questions, sourceLabel) {
     gotIt.textContent = "✓ Got it";
     gotIt.addEventListener("click", () => {
       score += 1;
+      if (isMissedMode) removeMissedQuestion(item.question);
       idx += 1;
       draw();
     });
@@ -1760,6 +2045,7 @@ function renderPracticeQuiz(questions, sourceLabel) {
     review.className = "qb-action-btn";
     review.textContent = "↺ Review again";
     review.addEventListener("click", () => {
+      addMissedQuestion(item);
       idx += 1;
       draw();
     });
@@ -1820,7 +2106,13 @@ function renderQuestionBankCard(list, headingText, cached) {
   toggleAllBtn.textContent = "Show all answers";
   let allShown = false;
 
-  controls.append(quizBtn, toggleAllBtn);
+  const printBtn = document.createElement("button");
+  printBtn.type = "button";
+  printBtn.className = "qb-action-btn";
+  printBtn.textContent = "🖨️ Print / PDF";
+  printBtn.addEventListener("click", () => printStudyCard(card, headingText));
+
+  controls.append(quizBtn, toggleAllBtn, printBtn);
 
   const listWrap = document.createElement("div");
   listWrap.className = "qb-list";
@@ -1844,12 +2136,78 @@ function renderQuestionBankCard(list, headingText, cached) {
   disclaimer.className = "qb-disclaimer";
   disclaimer.textContent = "AI practice questions. Check answers with your textbook.";
 
-  card.append(head, controls, listWrap, disclaimer);
+  card.append(head, controls, listWrap);
+  const rel = buildRelatedBooksStrip();
+  if (rel) card.append(rel);
+  card.append(disclaimer);
   aiChatFeed.append(card);
   aiChatFeed.scrollTop = aiChatFeed.scrollHeight;
 }
 
-function renderPastPapersCard(paper, officialLinks, cached) {
+function renderRevisionSheetCard(sheet, cached) {
+  const card = document.createElement("div");
+  card.className = "ai-msg bot qb-card";
+  const head = document.createElement("div");
+  head.className = "qb-head";
+  const title = document.createElement("strong");
+  title.textContent = sheet.title || "Quick Revision Sheet";
+  const sub = document.createElement("span");
+  sub.className = "qb-sub";
+  sub.textContent = cached ? "Saved revision sheet" : "Freshly created";
+  head.append(title, sub);
+  card.append(head);
+
+  const controls = document.createElement("div");
+  controls.className = "qb-controls";
+  const printBtn = document.createElement("button");
+  printBtn.type = "button";
+  printBtn.className = "qb-action-btn";
+  printBtn.textContent = "🖨️ Print / Save PDF";
+  printBtn.addEventListener("click", () => printStudyCard(card, sheet.title || "Revision Sheet"));
+  controls.append(printBtn);
+  card.append(controls);
+
+  if (sheet.summary) {
+    const p = document.createElement("p");
+    p.className = "qb-question";
+    p.innerHTML = formatAiText(sheet.summary);
+    renderAiMath(p);
+    card.append(p);
+  }
+
+  const addList = (label, items) => {
+    if (!Array.isArray(items) || !items.length) return;
+    const h = document.createElement("p");
+    h.className = "qb-section-title";
+    h.textContent = label;
+    const ul = document.createElement("ul");
+    ul.className = "qb-rev-list";
+    items.forEach((txt) => {
+      const li = document.createElement("li");
+      li.innerHTML = formatAiText(String(txt));
+      renderAiMath(li);
+      ul.append(li);
+    });
+    card.append(h, ul);
+  };
+
+  addList("Key Definitions", sheet.keyDefinitions);
+  addList("Key Formulas & Rules", sheet.formulas);
+  addList("Common Exam Mistakes", sheet.commonMistakes);
+  addList("Memory Tips", sheet.memoryTips);
+
+  const rel = buildRelatedBooksStrip();
+  if (rel) card.append(rel);
+
+  const disc = document.createElement("p");
+  disc.className = "qb-disclaimer";
+  disc.textContent = sheet.note || "AI practice revision sheet. Check with your textbook.";
+  card.append(disc);
+  aiChatFeed.append(card);
+  aiChatFeed.scrollTop = aiChatFeed.scrollHeight;
+}
+
+function renderPastPapersCard(paper, officialLinks, cached, aiError) {
   const card = document.createElement("div");
   card.className = "ai-msg bot qb-card";
 
@@ -1909,6 +2267,13 @@ function renderPastPapersCard(paper, officialLinks, cached) {
     card.append(wrap);
   });
 
+  if (aiError && !allQuestions.length) {
+    const errNote = document.createElement("p");
+    errNote.className = "qb-sub";
+    errNote.textContent = aiError;
+    card.append(errNote);
+  }
+
   if (allQuestions.length) {
     const controls = document.createElement("div");
     controls.className = "qb-controls";
@@ -1917,9 +2282,17 @@ function renderPastPapersCard(paper, officialLinks, cached) {
     quizBtn.className = "qb-action-btn";
     quizBtn.textContent = `🎯 Practice quiz (${Math.min(5, allQuestions.length)} Qs)`;
     quizBtn.addEventListener("click", () => renderPracticeQuiz(allQuestions, "Sample paper"));
-    controls.append(quizBtn);
+    const printBtn = document.createElement("button");
+    printBtn.type = "button";
+    printBtn.className = "qb-action-btn";
+    printBtn.textContent = "🖨️ Print / PDF";
+    printBtn.addEventListener("click", () => printStudyCard(card, (paper && paper.title) || "Practice Sample Paper"));
+    controls.append(quizBtn, printBtn);
     card.append(controls);
   }
+
+  const rel = buildRelatedBooksStrip();
+  if (rel) card.append(rel);
 
   const disclaimer = document.createElement("p");
   disclaimer.className = "qb-disclaimer";
@@ -1928,6 +2301,41 @@ function renderPastPapersCard(paper, officialLinks, cached) {
 
   aiChatFeed.append(card);
   aiChatFeed.scrollTop = aiChatFeed.scrollHeight;
+}
+
+let aiRevLoading = false;
+async function loadRevisionSheet() {
+  if (!aiDrawer || aiRevLoading) return;
+  aiRevLoading = true;
+  const chip = aiDrawer.querySelector('.ai-chip[data-action="revision-notes"]');
+  if (chip) chip.disabled = true;
+  addAiMessage("user", aiChapter ? `⚡ Quick Revision (${aiChapter})` : "⚡ Quick Revision");
+  const pending = addAiMessage("bot", "Building 1-page revision sheet…", "pending");
+  try {
+    if (!db) throw new Error("Backend is not connected");
+    const { data, error } = await db.functions.invoke("study-tutor", {
+      body: {
+        action: "revision_notes",
+        bookTitle: aiBook.title,
+        subject: aiBook.subject,
+        standard: aiBook.standard || aiBook.meta,
+        lang: aiLang,
+        chapter: aiChapter,
+      },
+    });
+    if (error || !data || !data.sheet) {
+      throw new Error((data && data.error) || "Revision sheet helper is temporarily unavailable.");
+    }
+    pending.remove();
+    renderRevisionSheetCard(data.sheet, Boolean(data.cached));
+  } catch (error) {
+    pending.remove();
+    addAiMessage("bot", error.message || "Could not create the revision sheet.", "error");
+  } finally {
+    aiRevLoading = false;
+    if (chip) chip.disabled = false;
+    if (aiUserInput) aiUserInput.focus();
+  }
 }
 
 let aiBankLoading = false;
@@ -1946,6 +2354,8 @@ async function loadQuestionBank() {
         bookTitle: aiBook.title,
         subject: aiBook.subject,
         standard: aiBook.standard || aiBook.meta,
+        lang: aiLang,
+        chapter: aiChapter,
       },
     });
     if (error) {
@@ -1992,6 +2402,8 @@ async function loadPastPapers() {
         bookTitle: aiBook.title,
         subject: aiBook.subject,
         standard: aiBook.standard || aiBook.meta,
+        lang: aiLang,
+        chapter: aiChapter,
       },
     });
     if (error) {
@@ -2008,7 +2420,7 @@ async function loadPastPapers() {
     if (!paper && !officialLinks.length) throw new Error("Empty past papers response");
 
     pending.remove();
-    renderPastPapersCard(paper, officialLinks, Boolean(data && data.cached));
+    renderPastPapersCard(paper, officialLinks, Boolean(data && data.cached), data && data.aiError ? String(data.aiError) : "");
     aiHistory.push({ role: "user", content: "Show official past papers and a practice sample paper." });
     aiHistory.push({ role: "assistant", content: `Shown official paper links and AI practice sample paper for ${aiBook.title}.` });
   } catch (error) {
@@ -2028,10 +2440,17 @@ async function loadPastPapers() {
 document.querySelectorAll(".ai-chip").forEach((chip) => {
   chip.addEventListener("click", () => {
     if (chip.dataset.action === "question-bank") return loadQuestionBank();
+    if (chip.dataset.action === "revision-notes") return loadRevisionSheet();
     if (chip.dataset.action === "past-papers") return loadPastPapers();
+    if (chip.dataset.action === "missed-quiz") {
+      const missed = readMissedQuestions();
+      if (missed.length) renderPracticeQuiz(missed, "Missed queue", { missedMode: true });
+      return;
+    }
     sendAiQuestion(chip.dataset.prompt || chip.textContent);
   });
 });
+updateMissedChip();
 
 /* ---------- Mobile navigation toggle ---------- */
 if (menuToggle && mainNav) {

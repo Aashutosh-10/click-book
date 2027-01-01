@@ -9,5 +9,5 @@ window.CLICK_BOOK_CONFIG = {
   /* Cloudflare Turnstile site key (public). Get it at https://dash.cloudflare.com -> Turnstile. */
   turnstileSiteKey: "0x4AAAAAAGyzpWh3j6Gq_5F_",
   /* Shared contact email shown in the Privacy & Copyright section. */
-  contactEmail: "aashutoshmishra2008@gmail.com",
+  contactEmail: "clickonbook@gmail.com",
 };
