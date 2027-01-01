@@ -1486,6 +1486,8 @@ const aiChatForm = document.getElementById("ai-chat-form");
 const aiUserInput = document.getElementById("ai-user-input");
 const aiClose = document.getElementById("close-ai-drawer");
 const aiLangSelect = document.getElementById("aiLangSelect");
+const aiBookSelect = document.getElementById("aiBookSelect");
+const aiSmartChip = document.getElementById("aiSmartChip");
 const aiChapterPill = document.getElementById("aiChapterPill");
 const aiChapterText = document.getElementById("aiChapterText");
 const aiChapterClear = document.getElementById("aiChapterClear");
@@ -1530,6 +1532,84 @@ if (aiChapterClear) {
   aiChapterClear.addEventListener("click", () => {
     aiChapter = "";
     updateChapterPill();
+  });
+}
+
+/* Classify book subject so Geography/History/Languages never get "Key Formulas" or numericals. */
+function getSubjectKind(title, subject) {
+  const txt = `${title || ""} ${subject || ""}`.toLowerCase();
+  if (/geograph|history|civics|political|sociolog|psychology/.test(txt)) return "social";
+  if (/english|hindi|marathi|sanskrit|kumarbharati|aksharbharati|lokbharati|literature|grammar|urdu|gujarati|tamil/.test(txt)) {
+    return "language";
+  }
+  if (/math|algebra|geometry|calculus|physic|chemistr|science|biology|computer|coding|java|sql|python|stat|account|econom/.test(txt)) {
+    return "stem";
+  }
+  return "general";
+}
+
+function updateSmartChip() {
+  if (!aiSmartChip) return;
+  const kind = getSubjectKind(aiBook.title, aiBook.subject);
+  if (kind === "social") {
+    aiSmartChip.textContent = "🗺️ Key Concepts & Maps";
+    aiSmartChip.dataset.prompt =
+      "Summarize the most important concepts, definitions, map/diagram topics, and reasoning points for this subject for board exams. Do NOT include numerical calculations or math formulas.";
+  } else if (kind === "language") {
+    aiSmartChip.textContent = "✍️ Grammar & Writing";
+    aiSmartChip.dataset.prompt =
+      "Summarize the most important grammar rules, writing-skill formats, and literary concepts for this subject for board exams. Do NOT include numerical problems or math formulas.";
+  } else if (kind === "stem") {
+    aiSmartChip.textContent = "📐 Key Formulas";
+    aiSmartChip.dataset.prompt =
+      "Summarize the most important formulas, laws, and theorems for this subject for board exams.";
+  } else {
+    aiSmartChip.textContent = "📝 Key Points";
+    aiSmartChip.dataset.prompt =
+      "Summarize the most important concepts, definitions, and exam tips for this subject.";
+  }
+}
+
+function populateAiBookSelect(selectedTitle, selectedStandard) {
+  if (!aiBookSelect) return;
+  const defaultOpt = document.createElement("option");
+  defaultOpt.value = "";
+  defaultOpt.textContent = "Pick a book (or general study)";
+  const stdFilter = chosenStandard ? normalizeStandard(chosenStandard) : "";
+  const sorted = [...allBooks].sort((a, b) => {
+    const aMatch = stdFilter && normalizeStandard(a.standard) === stdFilter ? 0 : 1;
+    const bMatch = stdFilter && normalizeStandard(b.standard) === stdFilter ? 0 : 1;
+    return aMatch - bMatch || String(a.standard || "").localeCompare(String(b.standard || "")) || String(a.title || "").localeCompare(String(b.title || ""));
+  });
+  let selectedVal = "";
+  const opts = sorted.map((b) => {
+    const opt = document.createElement("option");
+    opt.value = String(b.id || "");
+    opt.textContent = `${b.title} (${b.standard})`;
+    if (
+      selectedTitle &&
+      b.title === selectedTitle &&
+      (!selectedStandard || normalizeStandard(b.standard) === normalizeStandard(selectedStandard))
+    ) {
+      selectedVal = opt.value;
+    }
+    return opt;
+  });
+  aiBookSelect.replaceChildren(defaultOpt, ...opts);
+  aiBookSelect.value = selectedVal;
+}
+
+if (aiBookSelect) {
+  aiBookSelect.addEventListener("change", () => {
+    const id = aiBookSelect.value;
+    if (!id) {
+      openAiDrawer("Click Book AI", chosenStandard ? `${chosenStandard} · General study` : "General study");
+      return;
+    }
+    const book = allBooks.find((b) => String(b.id) === String(id));
+    if (book) {
+      openAiDrawer(book.title, [book.standard, book.note].filter(Boolean).join(" · "));
+    }
   });
 }
 
@@ -1624,12 +1704,24 @@ function openAiDrawer(bookTitle, bookMeta, opts = {}) {
   aiChapter = opts && opts.chapter ? String(opts.chapter).trim().slice(0, 120) : "";
   updateChapterPill();
   updateMissedChip();
+  updateSmartChip();
+  populateAiBookSelect(aiBook.title, aiBook.standard);
   aiBookTitle.textContent = aiBook.title;
   aiBookMeta.textContent = aiBook.meta;
   aiHistory = [];
   aiChatFeed.innerHTML = "";
-  const introScope = aiChapter ? `chapter “${aiChapter}” of “${aiBook.title}”` : `the subject of “${aiBook.title}”`;
-  addAiMessage("bot", `Hi! I am Click Book AI. Ask me a question about ${introScope} (${aiBook.meta}). I do not have the book text, so I answer from general knowledge.`);
+  const isGeneral = !aiBook.subject && /^click book (ai|study helper)$/i.test(aiBook.title);
+  const introScope = isGeneral
+    ? "any subject (pick your book from the dropdown above for tailored Q&A banks, revision sheets & past papers)"
+    : aiChapter
+      ? `chapter “${aiChapter}” of “${aiBook.title}”`
+      : `the subject of “${aiBook.title}”`;
+  addAiMessage(
+    "bot",
+    isGeneral
+      ? `Hi! I am Click Book AI. Pick a book from the dropdown above, or ask any study question here.`
+      : `Hi! I am Click Book AI. Ask me a question about ${introScope} (${aiBook.meta}). I do not have the book text, so I answer from general knowledge.`
+  );
   aiLastFocus = document.activeElement;
   aiDrawer.classList.remove("hidden");
   aiDrawer.removeAttribute("inert");

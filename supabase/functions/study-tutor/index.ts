@@ -538,6 +538,7 @@ Deno.serve(async (req) => {
       "Return ONLY valid JSON in this shape: {\"questions\":[{\"question\":\"...\",\"answer\":\"...\",\"marks\":\"2\",\"importance\":\"Very important\"}]}",
       "Rules: 15 to 20 questions, from 1-mark short questions to 5-mark long questions. Order them from most important to least important.",
       "Set importance to \"Very important\", \"Important\" or \"Practice\". Keep each answer clear, correct and exam-ready, with steps or formulas where needed.",
+      "Match the actual subject and board exam pattern strictly. For non-numerical subjects (such as Geography, History, Political Science, Civics, English, Hindi, Marathi, Sanskrit), do NOT include math formulas or numerical calculation problems — use concepts, reasoning, definitions, map/diagram topics, or writing skills instead.",
       langInstruction,
       "Use plain-text math only. No HTML and no tables.",
     ].join(" ");
@@ -673,7 +674,8 @@ Deno.serve(async (req) => {
     `The student is studying ${scopeLabel} (${subject}) for ${standard}.`,
     "You do NOT have the text of the book. You only know the title, subject and standard.",
     "Never claim to quote the book or to see its pages. If the student asks about a page, exercise or figure, say that you cannot see the book and help with the topic instead.",
-    "Give clear, accurate, syllabus-aligned explanations, formulas, or practice questions.",
+    "Give clear, accurate, syllabus-aligned explanations or practice questions.",
+    "Match the actual subject strictly: NEVER include math formulas or numerical calculation problems for non-numerical subjects (such as Geography, History, Political Science, Civics, English, Hindi, Marathi, or Sanskrit) unless the student specifically asks for them.",
     "Keep answers structured and easy to read on mobile.",
     langInstruction,
     "You may use **bold** for key words. Do not use HTML or tables.",

@@ -540,6 +540,10 @@
         <h3 id="ai-book-title">Mathematics Part II</h3>
         <p id="ai-book-meta">Standard 10 · Geometry</p>
         <div class="ai-controls-row">
+          <label for="aiBookSelect" class="sr-only">Choose book</label>
+          <select id="aiBookSelect" class="ai-lang-select ai-book-select" aria-label="Choose a book for AI tutor">
+            <option value="">General study helper</option>
+          </select>
           <label for="aiLangSelect" class="sr-only">Language</label>
           <select id="aiLangSelect" class="ai-lang-select" aria-label="AI explanation language">
             <option value="en">English</option>
@@ -557,7 +561,7 @@
     </div>
 
     <div class="ai-quick-chips">
-      <button type="button" class="ai-chip" data-prompt="Summarize the most important formulas and theorems for this subject for board exams.">📐 Key Formulas</button>
+      <button type="button" class="ai-chip" id="aiSmartChip" data-prompt="Summarize the most important key points, definitions, and concepts for this subject for exams.">📝 Key Points</button>
       <button type="button" class="ai-chip" data-prompt="Create a 5-question MCQ practice quiz with answers at the end.">📝 5-Q Quiz</button>
       <button type="button" class="ai-chip" data-action="revision-notes">⚡ Quick Revision</button>
       <button type="button" class="ai-chip" data-action="question-bank" data-prompt="List the most important exam questions for this book with model answers.">⭐ Important Questions</button>

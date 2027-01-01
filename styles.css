@@ -2179,6 +2179,7 @@ body.theme-futuristic .qb-answer { background: rgba(56, 189, 248, 0.12); border-
   background: rgba(255, 255, 255, 0.85);
   color: #111827;
 }
+.ai-book-select { max-width: 215px; }
 body.theme-futuristic .ai-lang-select {
   background: rgba(15, 23, 42, 0.85);
   color: #f8fafc;

@@ -398,11 +398,8 @@
     const aiBtn = el("button", "", "✨ AI");
     aiBtn.type = "button";
     aiBtn.addEventListener("click", () => {
-      const feat = getFeaturedBook();
-      api.openAiDrawer(
-        feat ? feat.title : "Click Book Study Helper",
-        feat ? `${feat.standard}${feat.note ? " · " + feat.note : ""}` : "General study"
-      );
+      const std = api.getStandard();
+      api.openAiDrawer("Click Book AI", std ? `${std} · General study` : "General study");
     });
     const searchBtn = el("button", "", "🔍 Find");
     searchBtn.type = "button";
@@ -455,11 +452,8 @@
         document.getElementById("explore")?.scrollIntoView({ behavior: "smooth" });
       }),
       mkTile("🤖", "Ask AI Buddy (+15 XP)", () => {
-        const feat = getFeaturedBook();
-        api.openAiDrawer(
-          feat ? feat.title : "Fun Study Helper",
-          feat ? `${feat.standard}${feat.note ? " · " + feat.note : ""}` : "Study help"
-        );
+        const std = api.getStandard();
+        api.openAiDrawer("Click Book AI", std ? `${std} · General study` : "General study");
       }),
       mkTile("🔍", "Quick Find!", openCmdPalette)
     );
@@ -489,11 +483,8 @@
     const aiBtn = el("button", "", "✦  Launch AI Tutor");
     aiBtn.type = "button";
     aiBtn.addEventListener("click", () => {
-      const feat = getFeaturedBook();
-      api.openAiDrawer(
-        feat ? feat.title : "Click Book AI",
-        feat ? `${feat.standard}${feat.note ? " · " + feat.note : ""}` : "General study"
-      );
+      const std = api.getStandard();
+      api.openAiDrawer("Click Book AI", std ? `${std} · General study` : "General study");
     });
     nav.append(
       cmdBtn,
