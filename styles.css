@@ -2180,6 +2180,43 @@ body.theme-futuristic .qb-answer { background: rgba(56, 189, 248, 0.12); border-
   color: #111827;
 }
 .ai-book-select { max-width: 215px; }
+.ai-header-actions { display: flex; align-items: center; gap: 0.35rem; flex: 0 0 auto; }
+.ai-clear-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+.ai-clear-btn:hover { background: rgba(148, 163, 184, 0.2); }
+.ai-msg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.5rem;
+  padding-top: 0.4rem;
+  border-top: 1px dashed rgba(148, 163, 184, 0.3);
+}
+.ai-followup-btn {
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(99, 102, 241, 0.38);
+  background: rgba(99, 102, 241, 0.08);
+  color: inherit;
+  cursor: pointer;
+}
+.ai-followup-btn:hover { background: rgba(99, 102, 241, 0.2); }
+body.theme-futuristic .ai-followup-btn {
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.12);
+  color: #e2e8f0;
+}
 body.theme-futuristic .ai-lang-select {
   background: rgba(15, 23, 42, 0.85);
   color: #f8fafc;

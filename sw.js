@@ -1,5 +1,5 @@
 /* Click Book service worker: offline page shell and bounded offline book cache. */
-const SHELL_CACHE = "click-book-shell-v7";
+const SHELL_CACHE = "click-book-shell-v8";
 const BOOKS_CACHE = "click-book-books-v2";
 const MAX_CACHED_BOOKS = 15;
 const ASSETS = ["/", "/index.html", "/styles.css", "/shells.css", "/script.js", "/app-dynamic.js", "/config.js", "/manifest.json"];

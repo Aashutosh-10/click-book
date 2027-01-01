@@ -367,6 +367,25 @@ function parseJsonLoose(text: string): unknown {
   }
 }
 
+function subjectGuidance(bookTitle: string, subject: string, standard: string): string {
+  const txt = `${bookTitle} ${subject}`.toLowerCase();
+  const isMahaTitle = /kumarbharati|aksharbharati|lokbharati|science part [i12]|mathematics part [i12]/.test(txt);
+  const boardNote = isMahaTitle
+    ? `This title matches the Maharashtra State Board (Balbharati SSC/HSC) syllabus for ${standard || "school"}. Follow Maharashtra board exam patterns (e.g., Give Reasons, Distinguish Between, Short Notes, Map/Diagram, Appreciation, Writing Skills, or Theorem/Proof where appropriate).`
+    : `Follow Indian board/university exam patterns suitable for ${standard || "school"}.`;
+
+  if (/geograph|history|civics|political|sociolog|psychology/.test(txt)) {
+    return `${boardNote} This is a NON-NUMERICAL humanities/social-science subject. NEVER invent math formulas or numerical calculation problems unless the student explicitly asks. Focus on clear points, geographical/historical reasons, definitions, comparisons, and map/diagram recall tips.`;
+  }
+  if (/english|hindi|marathi|sanskrit|kumarbharati|aksharbharati|lokbharati|literature|grammar|urdu|gujarati|tamil/.test(txt)) {
+    return `${boardNote} This is a LANGUAGE subject. NEVER invent math formulas or numerical problems. Focus on grammar rules with clear examples, writing-skill formats (letter/speech/report/essay/story), vocabulary, and poem/prose appreciation frameworks.`;
+  }
+  if (/math|algebra|geometry|calculus|physic|chemistr|science|biology|computer|coding|java|sql|python|stat|account|econom/.test(txt)) {
+    return `${boardNote} Show clear step-by-step reasoning, state the formula/law first, include SI units where relevant, and highlight the final answer. Use LaTeX math ($...$ or $$...$$) only for real formulas.`;
+  }
+  return `${boardNote} Match the subject type accurately — never force formulas or numericals into non-numerical subjects.`;
+}
+
 async function callGemini(
   apiKey: string,
   systemPrompt: string,
@@ -379,32 +398,39 @@ async function callGemini(
     (m, i, a) => a.indexOf(m) === i
   );
   for (const model of models) {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
-          generationConfig,
-        }),
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
+            generationConfig,
+          }),
+        }
+      );
+      if (res.status === 404) {
+        console.error("gemini model missing", model);
+        break;
       }
-    );
-    if (res.status === 404) {
-      console.error("gemini model missing", model);
-      continue;
+      if ((res.status === 429 || res.status === 503) && attempt === 1) {
+        await new Promise((r) => setTimeout(r, 1200));
+        continue;
+      }
+      if (!res.ok) {
+        console.error("gemini failed", res.status);
+        throw new Error("GEMINI_FAILED");
+      }
+      const data = await res.json();
+      const reply = (data?.candidates?.[0]?.content?.parts || [])
+        .map((p: any) => p.text || "")
+        .join("")
+        .trim();
+      if (reply) return reply;
+      break;
     }
-    if (!res.ok) {
-      console.error("gemini failed", res.status);
-      throw new Error("GEMINI_FAILED");
-    }
-    const data = await res.json();
-    const reply = (data?.candidates?.[0]?.content?.parts || [])
-      .map((p: any) => p.text || "")
-      .join("")
-      .trim();
-    if (reply) return reply;
   }
   return null;
 }
@@ -670,13 +696,13 @@ Deno.serve(async (req) => {
   }
 
   const systemPrompt = [
-    "You are Click Book AI, a friendly, concise Indian school & college tutor.",
-    `The student is studying ${scopeLabel} (${subject}) for ${standard}.`,
+    "You are Click Book AI, an expert, encouraging Indian school & college tutor.",
+    `The student is studying ${scopeLabel} (${subject || "general"}) for ${standard || "school"}.`,
     "You do NOT have the text of the book. You only know the title, subject and standard.",
-    "Never claim to quote the book or to see its pages. If the student asks about a page, exercise or figure, say that you cannot see the book and help with the topic instead.",
-    "Give clear, accurate, syllabus-aligned explanations or practice questions.",
-    "Match the actual subject strictly: NEVER include math formulas or numerical calculation problems for non-numerical subjects (such as Geography, History, Political Science, Civics, English, Hindi, Marathi, or Sanskrit) unless the student specifically asks for them.",
-    "Keep answers structured and easy to read on mobile.",
+    "Never claim to quote the book or to see its pages. If the student asks about a page, exercise or figure, say clearly that you cannot see the book and immediately help with the topic instead.",
+    subjectGuidance(bookTitle, subject, standard),
+    "Structure answers cleanly for mobile reading: (1) direct short answer first, (2) bulleted key points or numbered steps, (3) one short **Exam Tip** at the end when helpful.",
+    "If the student pastes their own draft answer asking to check/grade it, give an honest score estimate, what they got right, and 2-3 specific points to improve.",
     langInstruction,
     "You may use **bold** for key words. Do not use HTML or tables.",
     "If you are not sure about a fact, say that clearly.",
@@ -697,7 +723,7 @@ Deno.serve(async (req) => {
         role: m.role === "assistant" ? ("model" as const) : ("user" as const),
         text: m.content,
       })),
-      { maxOutputTokens: 900, temperature: 0.4 }
+      { maxOutputTokens: 1400, temperature: 0.38 }
     );
     if (reply) return json({ reply });
   } catch (error) {

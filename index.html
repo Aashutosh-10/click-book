@@ -557,15 +557,20 @@
           </span>
         </div>
       </div>
-      <button id="close-ai-drawer" type="button" aria-label="Close AI Tutor">✕</button>
+      <div class="ai-header-actions">
+        <button id="clear-ai-chat" type="button" class="ai-clear-btn" aria-label="Clear chat" title="Clear chat">🗑️</button>
+        <button id="close-ai-drawer" type="button" aria-label="Close AI Tutor">✕</button>
+      </div>
     </div>
 
     <div class="ai-quick-chips">
       <button type="button" class="ai-chip" id="aiSmartChip" data-prompt="Summarize the most important key points, definitions, and concepts for this subject for exams.">📝 Key Points</button>
+      <button type="button" class="ai-chip" id="aiSecondChip" data-prompt="Explain one difficult topic from this subject in simple steps with an easy example.">💡 Explain Simply</button>
       <button type="button" class="ai-chip" data-prompt="Create a 5-question MCQ practice quiz with answers at the end.">📝 5-Q Quiz</button>
       <button type="button" class="ai-chip" data-action="revision-notes">⚡ Quick Revision</button>
       <button type="button" class="ai-chip" data-action="question-bank" data-prompt="List the most important exam questions for this book with model answers.">⭐ Important Questions</button>
       <button type="button" class="ai-chip" data-action="past-papers" data-prompt="Show official past papers and a practice sample paper for this book.">📄 Past Papers</button>
+      <button type="button" class="ai-chip" data-action="check-answer">✅ Check my answer</button>
       <button type="button" class="ai-chip ai-chip-missed" id="aiMissedChip" data-action="missed-quiz" hidden>🔁 Missed (0)</button>
     </div>
 

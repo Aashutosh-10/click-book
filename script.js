@@ -1485,9 +1485,11 @@ const aiChatFeed = document.getElementById("ai-chat-feed");
 const aiChatForm = document.getElementById("ai-chat-form");
 const aiUserInput = document.getElementById("ai-user-input");
 const aiClose = document.getElementById("close-ai-drawer");
+const aiClearChat = document.getElementById("clear-ai-chat");
 const aiLangSelect = document.getElementById("aiLangSelect");
 const aiBookSelect = document.getElementById("aiBookSelect");
 const aiSmartChip = document.getElementById("aiSmartChip");
+const aiSecondChip = document.getElementById("aiSecondChip");
 const aiChapterPill = document.getElementById("aiChapterPill");
 const aiChapterText = document.getElementById("aiChapterText");
 const aiChapterClear = document.getElementById("aiChapterClear");
@@ -1549,24 +1551,44 @@ function getSubjectKind(title, subject) {
 }
 
 function updateSmartChip() {
-  if (!aiSmartChip) return;
   const kind = getSubjectKind(aiBook.title, aiBook.subject);
-  if (kind === "social") {
-    aiSmartChip.textContent = "🗺️ Key Concepts & Maps";
-    aiSmartChip.dataset.prompt =
-      "Summarize the most important concepts, definitions, map/diagram topics, and reasoning points for this subject for board exams. Do NOT include numerical calculations or math formulas.";
-  } else if (kind === "language") {
-    aiSmartChip.textContent = "✍️ Grammar & Writing";
-    aiSmartChip.dataset.prompt =
-      "Summarize the most important grammar rules, writing-skill formats, and literary concepts for this subject for board exams. Do NOT include numerical problems or math formulas.";
-  } else if (kind === "stem") {
-    aiSmartChip.textContent = "📐 Key Formulas";
-    aiSmartChip.dataset.prompt =
-      "Summarize the most important formulas, laws, and theorems for this subject for board exams.";
-  } else {
-    aiSmartChip.textContent = "📝 Key Points";
-    aiSmartChip.dataset.prompt =
-      "Summarize the most important concepts, definitions, and exam tips for this subject.";
+  if (aiSmartChip) {
+    if (kind === "social") {
+      aiSmartChip.textContent = "🗺️ Key Concepts & Maps";
+      aiSmartChip.dataset.prompt =
+        "Summarize the most important concepts, definitions, map/diagram topics, and reasoning points for this subject for board exams. Do NOT include numerical calculations or math formulas.";
+    } else if (kind === "language") {
+      aiSmartChip.textContent = "✍️ Grammar & Writing";
+      aiSmartChip.dataset.prompt =
+        "Summarize the most important grammar rules, writing-skill formats, and literary concepts for this subject for board exams. Do NOT include numerical problems or math formulas.";
+    } else if (kind === "stem") {
+      aiSmartChip.textContent = "📐 Key Formulas";
+      aiSmartChip.dataset.prompt =
+        "Summarize the most important formulas, laws, and theorems for this subject for board exams.";
+    } else {
+      aiSmartChip.textContent = "📝 Key Points";
+      aiSmartChip.dataset.prompt =
+        "Summarize the most important concepts, definitions, and exam tips for this subject.";
+    }
+  }
+  if (aiSecondChip) {
+    if (kind === "social") {
+      aiSecondChip.textContent = "⚖️ Distinguish / Compare";
+      aiSecondChip.dataset.prompt =
+        "Give 3 important 'Distinguish between' or 'Give geographical/historical reasons' exam questions with crisp point-wise answers for this subject. Do NOT include numericals.";
+    } else if (kind === "language") {
+      aiSecondChip.textContent = "📄 Writing Format";
+      aiSecondChip.dataset.prompt =
+        "Show the clean board-exam format and a short template for the most important writing skill (letter, speech, report, or essay) in this subject.";
+    } else if (kind === "stem") {
+      aiSecondChip.textContent = "🧮 Solved Example";
+      aiSecondChip.dataset.prompt =
+        "Show 2 important board-exam solved problems/examples step-by-step with formula, substitution, units, and final answer.";
+    } else {
+      aiSecondChip.textContent = "💡 Explain Simply";
+      aiSecondChip.dataset.prompt =
+        "Explain one difficult topic from this subject in simple steps with an easy example.";
+    }
   }
 }
 
@@ -1678,12 +1700,43 @@ function renderAiMath(el) {
   }
 }
 
-function addAiMessage(role, text, extraClass) {
+function addAiMessage(role, text, extraClass, showFollowups = false) {
   const msg = document.createElement("div");
   msg.className = `ai-msg ${role}${extraClass ? " " + extraClass : ""}`;
   if (role === "bot") {
     msg.innerHTML = formatAiText(text);
     renderAiMath(msg);
+    if (showFollowups) {
+      const actions = document.createElement("div");
+      actions.className = "ai-msg-actions";
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "ai-followup-btn";
+      copyBtn.textContent = "Copy";
+      copyBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          copyBtn.textContent = "✓ Copied";
+          setTimeout(() => { copyBtn.textContent = "Copy"; }, 1600);
+        } catch {
+          copyBtn.textContent = "Failed";
+        }
+      });
+      actions.append(copyBtn);
+      [
+        ["Simplify", "Explain your last answer even more simply, like for a younger student, with bullet points."],
+        ["Example", "Give one clear exam-friendly example for your last answer."],
+        ["Practice Q", "Ask me 1 exam-style practice question based on your last answer (hide the answer until I reply)."],
+      ].forEach(([label, prompt]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ai-followup-btn";
+        b.textContent = label;
+        b.addEventListener("click", () => sendAiQuestion(prompt));
+        actions.append(b);
+      });
+      msg.append(actions);
+    }
   } else msg.textContent = text;
   aiChatFeed.append(msg);
   aiChatFeed.scrollTop = aiChatFeed.scrollHeight;
@@ -1768,6 +1821,14 @@ if (shelfGrid) {
 }
 
 if (aiClose) aiClose.addEventListener("click", closeAiDrawer);
+if (aiClearChat) {
+  aiClearChat.addEventListener("click", () => {
+    aiHistory = [];
+    if (aiChatFeed) aiChatFeed.innerHTML = "";
+    addAiMessage("bot", `Chat cleared! Ask a new question about “${aiBook.title}”.`);
+    if (aiUserInput) aiUserInput.focus();
+  });
+}
 if (aiBackdrop) aiBackdrop.addEventListener("click", closeAiDrawer);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && aiDrawer && !aiDrawer.classList.contains("hidden")) {
@@ -1812,7 +1873,7 @@ async function sendAiQuestion(question) {
     if (!reply) throw new Error("Empty reply from the tutor");
 
     pending.remove();
-    addAiMessage("bot", reply);
+    addAiMessage("bot", reply, "", true);
     aiHistory.push({ role: "user", content: text });
     aiHistory.push({ role: "assistant", content: reply });
   } catch (error) {
@@ -2534,6 +2595,13 @@ document.querySelectorAll(".ai-chip").forEach((chip) => {
     if (chip.dataset.action === "question-bank") return loadQuestionBank();
     if (chip.dataset.action === "revision-notes") return loadRevisionSheet();
     if (chip.dataset.action === "past-papers") return loadPastPapers();
+    if (chip.dataset.action === "check-answer") {
+      if (aiUserInput) {
+        aiUserInput.value = "Check my answer (out of 3 marks) — Question:  | My answer: ";
+        aiUserInput.focus();
+      }
+      return;
+    }
     if (chip.dataset.action === "missed-quiz") {
       const missed = readMissedQuestions();
       if (missed.length) renderPracticeQuiz(missed, "Missed queue", { missedMode: true });
